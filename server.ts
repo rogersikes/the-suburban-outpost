@@ -898,9 +898,9 @@ const PRODUCT_METADATA_UPDATES: Record<string, { name: string; badge?: string; p
 
 // Automation Engine Settings (defined early to prevent TDZ reference errors during vault load)
 let AUTOMATION_CONFIG = {
-  autopilotEnabled: true,
-  publishFrequency: "20 articles / day (Continuous Auto-Pilot)",
-  targetDailyGoal: 20,
+  autopilotEnabled: false,
+  publishFrequency: "Manual Editorial Review",
+  targetDailyGoal: 5,
   targetWordCount: 2200,
   amazonTag: "thesuburbanoutpost-20",
   minSearchVolume: 2000,
@@ -1310,51 +1310,6 @@ async function autoDeduplicateAllArticles(): Promise<{ updatedCount: number; uni
   return { updatedCount, uniqueCount: usedImages.size };
 }
 
-async function loadArticlesFromFirestore() {
-  if (!firestoreDb) return;
-  try {
-    const snapshot = await getDocs(collection(firestoreDb, 'articles'));
-    if (!snapshot.empty) {
-      console.log(`[Firestore] Loaded ${snapshot.size} articles from Firestore cloud storage.`);
-      snapshot.forEach(docSnap => {
-        const data = docSnap.data();
-        if (data && data.slug) {
-          sanitizeArticleProducts(data);
-          sanitizeArticleAuthor(data);
-          const idx = ARTICLES_STORE.findIndex(a => a.slug === data.slug);
-          if (idx >= 0) {
-            ARTICLES_STORE[idx] = { ...ARTICLES_STORE[idx], ...data };
-          } else {
-            ARTICLES_STORE.push(data as any);
-          }
-          const savedArt = ARTICLES_STORE[idx >= 0 ? idx : ARTICLES_STORE.length - 1];
-          sanitizeArticleProducts(savedArt);
-          sanitizeArticleAuthor(savedArt);
-        }
-      });
-      // Sync any updated author bylines and healed ASINs back to Firestore
-      for (const art of ARTICLES_STORE) {
-        await syncArticleToFirestore(art);
-      }
-      saveVaultToDisk();
-      await autoDeduplicateAllArticles();
-    } else {
-      console.log(`[Firestore] Fresh database: Seeding ${ARTICLES_STORE.length} initial articles...`);
-      for (const art of ARTICLES_STORE) {
-        sanitizeArticleProducts(art);
-        sanitizeArticleAuthor(art);
-        await syncArticleToFirestore(art);
-      }
-      await autoDeduplicateAllArticles();
-    }
-  } catch (err: any) {
-    console.warn("[Firestore] Error reading articles:", err.message);
-  }
-}
-
-// Initial firestore load
-loadArticlesFromFirestore();
-
 // 301 Permanent Redirects Engine
 interface RedirectRule {
   sourceSlug: string;
@@ -1387,30 +1342,6 @@ function saveRedirectsToDisk() {
   }
 }
 
-async function loadRedirectsFromFirestore() {
-  if (!firestoreDb) return;
-  try {
-    const snap = await getDocs(collection(firestoreDb, 'redirects'));
-    if (!snap.empty) {
-      snap.forEach(d => {
-        const rule = d.data() as RedirectRule;
-        if (rule && rule.sourceSlug && rule.targetSlug) {
-          REDIRECTS_STORE[rule.sourceSlug] = rule;
-        }
-      });
-      saveRedirectsToDisk();
-      console.log(`[Firestore] Synced ${snap.size} redirects from cloud.`);
-    } else {
-      console.log(`[Firestore] Redirects collection checked (0 remote records, disk store preserved).`);
-    }
-  } catch (err: any) {
-    console.warn("[Firestore] Error reading redirects:", err.message);
-  }
-}
-
-loadRedirectsFromDisk();
-loadRedirectsFromFirestore();
-
 async function syncRedirectToFirestore(rule: RedirectRule) {
   if (!firestoreDb) return;
   try {
@@ -1420,6 +1351,91 @@ async function syncRedirectToFirestore(rule: RedirectRule) {
     console.warn(`[Firestore] Error persisting redirect ${rule.sourceSlug}:`, err.message);
   }
 }
+
+async function loadRedirectsFromFirestore() {
+  if (!firestoreDb) return;
+  try {
+    const snap = await getDocs(collection(firestoreDb, 'redirects'));
+    if (!snap.empty) {
+      snap.forEach(d => {
+        const rule = d.data() as RedirectRule;
+        if (rule && rule.sourceSlug && rule.targetSlug && !REDIRECTS_STORE[rule.sourceSlug]) {
+          REDIRECTS_STORE[rule.sourceSlug] = rule;
+        }
+      });
+      saveRedirectsToDisk();
+      console.log(`[Firestore] Synced ${snap.size} redirects from cloud.`);
+    }
+    for (const rule of Object.values(REDIRECTS_STORE)) {
+      await syncRedirectToFirestore(rule);
+    }
+  } catch (err: any) {
+    console.warn("[Firestore] Error reading redirects:", err.message);
+  }
+}
+
+async function loadArticlesFromFirestore() {
+  if (!firestoreDb) return;
+  try {
+    const snapshot = await getDocs(collection(firestoreDb, 'articles'));
+    if (!snapshot.empty) {
+      console.log(`[Firestore] Checking ${snapshot.size} articles in Firestore cloud storage.`);
+      for (const docSnap of snapshot.docs) {
+        const data = docSnap.data();
+        if (data && data.slug) {
+          // Purge retired/redirected duplicate slugs from Firestore so they never resurrect
+          if (REDIRECTS_STORE[data.slug]) {
+            console.log(`[Firestore] Purging consolidated slug: ${data.slug} -> ${REDIRECTS_STORE[data.slug].targetSlug}`);
+            try {
+              await deleteDoc(doc(firestoreDb, 'articles', data.slug));
+            } catch (delErr: any) {
+              console.warn(`[Firestore] Could not delete ${data.slug}:`, delErr.message);
+            }
+            continue;
+          }
+
+          sanitizeArticleProducts(data);
+          sanitizeArticleAuthor(data);
+          const idx = ARTICLES_STORE.findIndex(a => a.slug === data.slug);
+          if (idx >= 0) {
+            const localArt = ARTICLES_STORE[idx];
+            const localUpdated = String(localArt.updatedAt || localArt.publishedAt || '');
+            const remoteUpdated = String(data.updatedAt || data.publishedAt || '');
+            if (localUpdated >= remoteUpdated) {
+              continue;
+            }
+            ARTICLES_STORE[idx] = { ...localArt, ...data };
+          } else {
+            ARTICLES_STORE.push(data as any);
+          }
+          const savedArt = ARTICLES_STORE[idx >= 0 ? idx : ARTICLES_STORE.length - 1];
+          sanitizeArticleProducts(savedArt);
+          sanitizeArticleAuthor(savedArt);
+        }
+      }
+      for (const art of ARTICLES_STORE) {
+        await syncArticleToFirestore(art);
+      }
+      saveVaultToDisk();
+      await autoDeduplicateAllArticles();
+    } else {
+      console.log(`[Firestore] Fresh database: Seeding ${ARTICLES_STORE.length} initial articles...`);
+      for (const art of ARTICLES_STORE) {
+        sanitizeArticleProducts(art);
+        sanitizeArticleAuthor(art);
+        await syncArticleToFirestore(art);
+      }
+      await autoDeduplicateAllArticles();
+    }
+  } catch (err: any) {
+    console.warn("[Firestore] Error reading articles:", err.message);
+  }
+}
+
+// Load redirects BEFORE Firestore article sync so retired slugs are purged cleanly
+loadRedirectsFromDisk();
+loadArticlesFromFirestore();
+loadRedirectsFromFirestore();
 
 // ==========================================
 // Dispatch Newsletter Subscribers Engine
@@ -2619,8 +2635,9 @@ app.get('/sitemap.xml', (req, res) => {
   </url>`);
   });
 
-  // Institutional Trust & Policy Pages
+  // Institutional Trust, Utility & Policy Pages
   const TRUST_PAGES = [
+    { path: '/calculators', priority: '0.85' },
     { path: '/about', priority: '0.60' },
     { path: '/editorial', priority: '0.60' },
     { path: '/affiliate', priority: '0.60' },
@@ -2696,10 +2713,10 @@ app.get('/api/sitemap/stats', (req, res) => {
     sitemapUrl: `${baseUrl}/sitemap.xml`,
     robotsUrl: `${baseUrl}/robots.txt`,
     domain: 'thesuburbanoutpost.com',
-    totalIndexedUrls: 1 + SITEMAP_CATEGORIES.length + 6 + ARTICLES_STORE.length,
+    totalIndexedUrls: 1 + SITEMAP_CATEGORIES.length + 7 + ARTICLES_STORE.length,
     articlesCount: ARTICLES_STORE.length,
     categoriesCount: SITEMAP_CATEGORIES.length,
-    pagesCount: 6,
+    pagesCount: 7,
     lastUpdated: new Date().toISOString()
   });
 });
@@ -5077,6 +5094,79 @@ function renderInstitutionalHtml(cleanPath: string): string {
  * Injects per-route canonical URL, SEO title, description, OpenGraph, Twitter, Schema.org JSON-LD,
  * AND full semantic HTML body directly into the initial raw HTML document sent to Googlebot and web crawlers.
  */
+function renderCategoryHtml(catSlug: string): { catName: string; html: string } {
+  const slugMap: Record<string, string> = {
+    'urban-and-fringe': 'Urban & Fringe',
+    'urban-fringe': 'Urban & Fringe',
+    'solar-and-power': 'Solar & Power',
+    'solar-power': 'Solar & Power',
+    'water-systems': 'Water Systems',
+    'heating-and-stoves': 'Heating & Stoves',
+    'heating-stoves': 'Heating & Stoves',
+    'sanitation': 'Sanitation',
+    'legal-and-codes': 'Legal & Codes',
+    'legal-codes': 'Legal & Codes',
+  };
+  const catName = slugMap[catSlug.toLowerCase()] || catSlug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  const matching = ARTICLES_STORE.filter(a => (a.category || '').toLowerCase() === catName.toLowerCase());
+  const listItems = (matching.length > 0 ? matching : ARTICLES_STORE.slice(0, 10)).map(a => `
+    <article class="p-5 rounded-2xl bg-stone-900 border border-stone-800 mb-6">
+      <div class="text-xs font-mono text-amber-500 mb-1 uppercase">${a.category || catName} • ${a.readingTime || '12 min read'}</div>
+      <h2 class="text-2xl font-serif font-bold text-stone-100 mb-2">
+        <a href="/articles/${a.slug}" class="hover:text-amber-400">${a.title}</a>
+      </h2>
+      <p class="text-stone-300 text-sm mb-3">${a.summary || a.subtitle || ''}</p>
+      <a href="/articles/${a.slug}" class="text-xs font-mono text-amber-400 font-semibold underline">Read Field Guide &rarr;</a>
+    </article>
+  `).join('');
+
+  return {
+    catName,
+    html: `
+      <div class="min-h-screen bg-stone-950 text-stone-100">
+        <main class="max-w-5xl mx-auto px-4 py-8">
+          <header class="mb-10 border-b border-stone-800 pb-6">
+            <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Category Archive</div>
+            <h1 class="text-3xl sm:text-5xl font-serif font-extrabold text-stone-100 mb-3">${catName} Field Guides</h1>
+            <p class="text-lg text-stone-300 max-w-3xl">Engineering schematics, sizing math, and code-compliant off-grid installations for ${catName.toLowerCase()} in suburban and urban fringe homes.</p>
+          </header>
+          <section class="category-dispatches">
+            ${listItems}
+          </section>
+        </main>
+      </div>
+    `
+  };
+}
+
+function renderCalculatorsHtml(): string {
+  return `
+    <div class="min-h-screen bg-stone-950 text-stone-100">
+      <main class="max-w-5xl mx-auto px-4 py-8 sm:py-12">
+        <header class="mb-8 border-b border-stone-800 pb-6">
+          <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Interactive Engineering Tools</div>
+          <h1 class="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">Off-Grid Readiness, Battery &amp; Rainwater Calculators</h1>
+          <p class="text-lg text-stone-300 font-light leading-relaxed">Size your residential LiFePO4 battery bank, backup solar array wattage, and rooftop rainwater catchment storage for multi-day suburban outages.</p>
+        </header>
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+          <div class="p-6 rounded-2xl border border-stone-800 bg-stone-900/60">
+            <h2 class="font-serif text-xl font-bold text-amber-300 mb-2">1. Critical Load &amp; Battery Sizing</h2>
+            <p class="text-sm text-stone-300 leading-relaxed">Calculate daily kWh baseline across refrigerators (2.4 kWh/day), deep well pumps (3.5 kWh/day), communications (1.4 kWh/day), medical CPAP loads, and induction cooking to determine 48V LiFePO4 amp-hour reserves.</p>
+          </div>
+          <div class="p-6 rounded-2xl border border-stone-800 bg-stone-900/60">
+            <h2 class="font-serif text-xl font-bold text-amber-300 mb-2">2. Rooftop Rainwater Yield</h2>
+            <p class="text-sm text-stone-300 leading-relaxed">Apply the standard catchment formula (Roof Sq Ft &times; Rainfall Inches &times; 0.623 &times; 0.85 collection efficiency) to size discreet below-fence cisterns and first-flush diverters.</p>
+          </div>
+          <div class="p-6 rounded-2xl border border-stone-800 bg-stone-900/60">
+            <h2 class="font-serif text-xl font-bold text-amber-300 mb-2">3. Transfer Switch &amp; Surge Check</h2>
+            <p class="text-sm text-stone-300 leading-relaxed">Verify 3x–5x inductive motor startup inrush requirements and map critical 120V/240V circuits for an NEC 702 manual transfer switch.</p>
+          </div>
+        </section>
+      </main>
+    </div>
+  `;
+}
+
 function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
   let canonicalUrl = 'https://thesuburbanoutpost.com/';
   let title = 'The Suburban Outpost - Off-Grid Living & Content Engine';
@@ -5163,12 +5253,14 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
     canonicalUrl = 'https://thesuburbanoutpost.com/calculators';
     title = 'Off-Grid Solar, Battery & Rainwater Calculators | The Suburban Outpost';
     description = 'Interactive engineering calculators for residential solar sizing, battery storage amp-hours, and rooftop rainwater harvesting yields.';
+    ssrBodyHtml = renderCalculatorsHtml();
   } else if (cleanPath.startsWith('/category/')) {
     const catSlug = cleanPath.replace('/category/', '');
     canonicalUrl = `https://thesuburbanoutpost.com/category/${catSlug}`;
-    const catName = catSlug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-    title = `${catName} Field Guides | The Suburban Outpost`;
-    description = `Practical guides and residential blueprints for ${catName} in suburban lots and urban fringe homesteads.`;
+    const catResult = renderCategoryHtml(catSlug);
+    title = `${catResult.catName} Field Guides | The Suburban Outpost`;
+    description = `Practical guides and residential blueprints for ${catResult.catName} in suburban lots and urban fringe homesteads.`;
+    ssrBodyHtml = catResult.html;
   } else if (cleanPath.startsWith('/admin') || cleanPath.startsWith('/console')) {
     canonicalUrl = `https://thesuburbanoutpost.com${cleanPath}`;
     title = 'Restricted Administration | The Suburban Outpost';
@@ -5271,8 +5363,9 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve(__dirname, 'dist/index.html'));
 
   if (isProd) {
-    // In production, serve dist assets directory
+    // In production, serve dist assets and public files (without hijacking index.html on /)
     app.use('/assets', express.static(path.join(__dirname, 'dist/assets')));
+    app.use(express.static(path.join(__dirname, 'dist'), { index: false }));
   }
 
   let vite: any = null;

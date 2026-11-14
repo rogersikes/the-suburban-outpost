@@ -1,8 +1,8 @@
 {
-  "targetDailyGoal": 15,
-  "publishFrequency": "15 articles / day (Continuous Auto-Pilot)",
+  "targetDailyGoal": 5,
+  "publishFrequency": "Manual Editorial Review",
   "pacingMode": "paced",
-  "autopilotEnabled": true,
+  "autopilotEnabled": false,
   "amazonTag": "thesuburbanoutpost-20",
   "timezone": "America/Los_Angeles"
 }
