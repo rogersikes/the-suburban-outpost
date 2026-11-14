@@ -3804,25 +3804,89 @@ app.get('/api/monetization/compliance-audit', (req, res) => {
   });
 });
 
-// 301 Redirect Interceptors for direct HTML/browser requests
-// Singular /article/:slug redirects permanently (301) to canonical plural /articles/:slug
+function renderStatusErrorHtml(statusCode: 404 | 410, targetSlug?: string): string {
+  const isGone = statusCode === 410;
+  const pageTitle = isGone ? '410 Gone — Guide Retired | The Suburban Outpost' : '404 Not Found | The Suburban Outpost';
+  const heading = isGone ? '410 Gone — Legacy Guide Consolidated' : '404 — Page Not Found';
+  const body = isGone
+    ? 'This legacy URL has been permanently retired as part of our editorial consolidation into deeper, engineering-verified master guides.'
+    : 'The requested page does not exist on The Suburban Outpost.';
+  const targetCta = isGone && targetSlug
+    ? `<a href="/articles/${targetSlug}" class="inline-block px-5 py-3 rounded-xl bg-amber-500 text-stone-950 font-semibold text-sm hover:bg-amber-400">Read the Consolidated Master Guide &rarr;</a>`
+    : '';
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${pageTitle}</title>
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>
+      body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0c0a09; color: #f5f5f4; display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 24px; }
+      .card { max-width: 580px; width: 100%; background: #1c1917; border: 1px solid #292524; border-radius: 16px; padding: 32px; }
+      .code { font-family: ui-monospace, monospace; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #f59e0b; margin-bottom: 10px; }
+      h1 { font-size: 26px; line-height: 1.25; margin: 0 0 12px; color: #fafaf9; }
+      p { color: #d6d3d1; line-height: 1.6; margin: 0 0 24px; font-size: 15px; }
+      .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+      a { text-decoration: none; font-weight: 600; font-size: 14px; padding: 10px 18px; border-radius: 10px; }
+      a[href^="/articles/"] { background: #f59e0b; color: #0c0a09; }
+      a.secondary { background: #292524; color: #e7e5e4; border: 1px solid #44403c; }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="code">HTTP ${statusCode} ${isGone ? 'Gone' : 'Not Found'}</div>
+      <h1>${heading}</h1>
+      <p>${body}</p>
+      <div class="actions">
+        ${targetCta}
+        <a href="/" class="secondary">Browse Master Guides</a>
+        <a href="/calculators" class="secondary">Engineering Calculators</a>
+      </div>
+    </main>
+  </body>
+</html>`;
+}
+
+// Deprecated URLs return 410 Gone; valid singular /article/:slug redirects 301 to /articles/:slug; unknown slugs return 404
 app.get('/article/:slug', (req, res) => {
   const slug = req.params.slug;
   if (REDIRECTS_STORE[slug]) {
     const target = REDIRECTS_STORE[slug].targetSlug;
-    console.log(`[301 Permanent Redirect] /article/${slug} -> /articles/${target}`);
-    return res.redirect(301, `/articles/${target}`);
+    console.log(`[410 Gone] /article/${slug} (consolidated into /articles/${target})`);
+    return res
+      .status(410)
+      .set({ 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'public, max-age=3600' })
+      .end(renderStatusErrorHtml(410, target));
   }
-  console.log(`[301 Permanent Redirect] /article/${slug} -> /articles/${slug}`);
-  return res.redirect(301, `/articles/${slug}`);
+  if (ARTICLES_STORE.some(a => a.slug === slug)) {
+    console.log(`[301 Permanent Redirect] /article/${slug} -> /articles/${slug}`);
+    return res.redirect(301, `/articles/${slug}`);
+  }
+  return res
+    .status(404)
+    .set({ 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex, nofollow' })
+    .end(renderStatusErrorHtml(404));
 });
 
 app.get('/articles/:slug', (req, res, next) => {
   const slug = req.params.slug;
   if (REDIRECTS_STORE[slug]) {
     const target = REDIRECTS_STORE[slug].targetSlug;
-    console.log(`[301 Permanent Redirect] /articles/${slug} -> /articles/${target}`);
-    return res.redirect(301, `/articles/${target}`);
+    console.log(`[410 Gone] /articles/${slug} (consolidated into /articles/${target})`);
+    return res
+      .status(410)
+      .set({ 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'public, max-age=3600' })
+      .end(renderStatusErrorHtml(410, target));
+  }
+  if (!ARTICLES_STORE.some(a => a.slug === slug)) {
+    console.log(`[404 Not Found] /articles/${slug}`);
+    return res
+      .status(404)
+      .set({ 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex, nofollow' })
+      .end(renderStatusErrorHtml(404));
   }
   next();
 });
@@ -5177,7 +5241,7 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
   let structuredDataScripts = '';
   let ssrBodyHtml = '';
 
-  const cleanPath = reqPath.split('?')[0];
+  const cleanPath = (reqPath.split('?')[0].replace(/\/+$/, '') || '/');
 
   // Match /articles/:slug or /article/:slug
   const articleMatch = cleanPath.match(/^\/articles?\/([a-zA-Z0-9_-]+)/);
@@ -5385,6 +5449,51 @@ async function startServer() {
     const isStaticAsset = /\.(js|mjs|cjs|ts|tsx|jsx|css|json|png|jpg|jpeg|gif|svg|ico|webp|woff|woff2|ttf|map|txt|xml|html)$/i.test(req.path);
     if (req.path.startsWith('/api/') || isViteInternal || isStaticAsset) {
       return next();
+    }
+
+    const cleanPath = (req.path.split('?')[0].replace(/\/+$/, '') || '/');
+    const validCategorySlugs = new Set([
+      'all',
+      'urban-and-fringe',
+      'urban-fringe',
+      'solar-and-power',
+      'solar-power',
+      'water-systems',
+      'heating-and-stoves',
+      'heating-stoves',
+      'sanitation',
+      'legal-and-codes',
+      'legal-codes'
+    ]);
+    const validInfoPaths = new Set([
+      '/',
+      '/calculators',
+      '/admin',
+      '/console',
+      '/about',
+      '/editorial',
+      '/editorial-standards',
+      '/affiliate',
+      '/affiliate-disclosure',
+      '/privacy',
+      '/privacy-policy',
+      '/contact',
+      '/contact-us',
+      '/terms',
+      '/terms-of-service',
+      '/disclaimer'
+    ]);
+
+    const isKnownCategory = cleanPath.startsWith('/category/') && validCategorySlugs.has(cleanPath.replace('/category/', '').toLowerCase());
+    const artMatch = cleanPath.match(/^\/articles?\/([a-zA-Z0-9_-]+)$/);
+    const isKnownArticle = !!(artMatch && ARTICLES_STORE.some(a => a.slug === artMatch[1]));
+    const isKnownRoute = validInfoPaths.has(cleanPath) || isKnownCategory || isKnownArticle;
+
+    if (!isKnownRoute) {
+      return res
+        .status(404)
+        .set({ 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex, nofollow' })
+        .end(renderStatusErrorHtml(404));
     }
 
     try {
