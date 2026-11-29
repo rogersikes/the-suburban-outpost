@@ -7,6 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { Header } from './components/Header';
 import { BlogHome } from './components/BlogHome';
 import { ArticleView } from './components/ArticleView';
+import { CalculatorsPage } from './components/CalculatorsPage';
 import { EngineConsole } from './components/EngineConsole';
 import { AnalyticsModal } from './components/AnalyticsModal';
 import { RebateCalculatorModal } from './components/RebateCalculatorModal';
@@ -32,7 +33,7 @@ export default function App() {
     ? ((window as any).__INITIAL_ARTICLE__ as Article)
     : null;
 
-  const [currentView, setCurrentView] = useState<'reader' | 'console'>(initialRoute.view);
+  const [currentView, setCurrentView] = useState<'reader' | 'calculators' | 'console'>(initialRoute.view);
   const [activeCategory, setActiveCategory] = useState<string>(initialRoute.category);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedArticle, setSelectedArticle] = useState<Article | null>(preloadedArticle);
@@ -129,7 +130,7 @@ export default function App() {
   useEffect(() => {
     loadData();
     initAnalytics();
-    trackPageView("The Suburban Outpost - Off-Grid Living & Content Engine", window.location.pathname || "/");
+    trackPageView("The Suburban Outpost | Suburban Off-Grid Living & Self-Reliance Guides", window.location.pathname || "/");
 
     const handleOpenRebate = () => setShowRebateModal(true);
     window.addEventListener('open-rebate-calculator', handleOpenRebate);
@@ -392,12 +393,17 @@ export default function App() {
 
   const navigateToHome = () => {
     navigateTo('/');
-    trackPageView("The Suburban Outpost - Off-Grid Living & Content Engine", "/");
+    trackPageView("The Suburban Outpost | Suburban Off-Grid Living & Self-Reliance Guides", "/");
+  };
+
+  const navigateToCalculators = () => {
+    navigateTo('/calculators');
+    trackPageView("Off-Grid Battery, Rainwater & Transfer Switch Calculators | The Suburban Outpost", "/calculators");
   };
 
   const navigateToAdmin = () => {
     navigateTo('/admin');
-    trackPageView("The Suburban Outpost - Admin Engine Console", "/admin");
+    trackPageView("The Suburban Outpost - Admin Console", "/admin");
   };
 
   const navigateToModal = (modal: 'about' | 'editorial' | 'affiliate' | 'privacy' | 'contact' | 'terms' | null) => {
@@ -444,10 +450,16 @@ export default function App() {
   useEffect(() => {
     if (currentView === 'console') {
       updatePageMeta({
-        title: "Outpost Autonomous Engine Console | The Suburban Outpost",
-        description: "Admin content engine, SERP keyword tracker, and publishing dashboard.",
+        title: "Admin Console | The Suburban Outpost",
+        description: "Restricted administrative publishing dashboard.",
         urlPath: '/admin',
         noindex: true
+      });
+    } else if (currentView === 'calculators') {
+      updatePageMeta({
+        title: "Off-Grid Battery, Rainwater & Transfer Switch Calculators | The Suburban Outpost",
+        description: "Interactive engineering calculators for residential LiFePO4 battery sizing, rooftop rainwater catchment, first-flush diverters, and NEC 702 transfer switches.",
+        urlPath: '/calculators'
       });
     } else if (selectedArticle) {
       updatePageMeta({
@@ -467,13 +479,13 @@ export default function App() {
     } else if (activeModal) {
       updatePageMeta({
         title: `${activeModal.charAt(0).toUpperCase() + activeModal.slice(1)} | The Suburban Outpost`,
-        description: "The Suburban Outpost residential self-reliance engineering standards and disclosures.",
+        description: "The Suburban Outpost residential self-reliance editorial standards and disclosures.",
         urlPath: `/${activeModal}`
       });
     } else {
       updatePageMeta({
-        title: "The Suburban Outpost | Off-Grid Self-Reliance for Suburban & Urban Fringe",
-        description: "Engineering residential self-reliance: quiet solar power storage, stealth rainwater catchment, clean-burn wood heat, and practical off-grid solutions.",
+        title: "The Suburban Outpost | Suburban Off-Grid Living & Self-Reliance Guides",
+        description: "Practical residential self-reliance guides: quiet solar power storage, stealth rainwater catchment, clean-burn wood heat, and off-grid engineering calculators for suburban homes.",
         urlPath: '/'
       });
     }
@@ -509,6 +521,8 @@ export default function App() {
         setCurrentView={(view) => {
           if (view === 'console') {
             navigateToAdmin();
+          } else if (view === 'calculators') {
+            navigateToCalculators();
           } else {
             navigateToHome();
           }
@@ -525,7 +539,12 @@ export default function App() {
 
       {/* Main View Router */}
       <main>
-        {currentView === 'reader' ? (
+        {currentView === 'calculators' ? (
+          <CalculatorsPage
+            onNavigateSlug={handleNavigateSlug}
+            onOpenRebateModal={() => setShowRebateModal(true)}
+          />
+        ) : currentView === 'reader' ? (
           selectedArticle ? (
             <ArticleView
               article={selectedArticle}
@@ -645,7 +664,14 @@ export default function App() {
               onClick={(e) => { e.preventDefault(); navigateToCategory('Legal & Codes'); }} 
               className="hover:text-amber-400 transition-colors py-1"
             >
-              Zoning & Codes
+              Zoning &amp; Codes
+            </a>
+            <a 
+              href="/calculators" 
+              onClick={(e) => { e.preventDefault(); navigateToCalculators(); }} 
+              className="text-amber-400 hover:text-amber-300 font-semibold transition-colors py-1"
+            >
+              Calculators
             </a>
           </div>
         </div>
@@ -731,25 +757,20 @@ export default function App() {
                 <h2 className="text-2xl font-serif font-bold text-stone-100 mb-4">About The Suburban Outpost</h2>
                 <div className="space-y-4 text-sm leading-relaxed text-stone-300">
                   <p>
-                    <strong>The Suburban Outpost</strong> is an engineering-first field publication dedicated to utility resilience, off-grid hardware, and self-sufficiency engineered for suburban lots and urban fringe neighborhoods.
+                    <strong>The Suburban Outpost</strong> is an independent practical publication dedicated to backup power, rainwater catchment, clean emergency heating, and household resilience for suburban lots and urban fringe neighborhoods.
                   </p>
                   <p>
-                    Unlike traditional rural homesteading media that assumes 40 acres of unzoned wilderness, we focus exclusively on the tight operational envelopes of high-density living: <strong>strict municipal zoning, HOA covenants, lot boundary noise thresholds (&lt;35 dBA), and discreet utility backups</strong>.
+                    Unlike traditional rural homesteading sites that assume dozens of unrestricted acres, every guide here focuses on the real constraints of suburban living: <strong>local municipal codes, HOA covenants, lot-line noise limits, and discreet backup systems</strong>.
                   </p>
-                  <p>
-                    Our editorial bureau operates as an autonomous engineering collective composed of dedicated domain specialists:
-                  </p>
-                  <ul className="space-y-1.5 pl-4 border-l-2 border-amber-500/40 text-xs font-mono text-stone-300">
-                    <li><strong className="text-amber-400">Elena Rostova, PE</strong> — Hydrological Systems Engineer & Water Infrastructure Lead</li>
-                    <li><strong className="text-amber-400">Marcus Vance</strong> — Master Electrician & Solar Off-Grid Specialist</li>
-                    <li><strong className="text-amber-400">Caleb Thorne</strong> — Certified Hearth Specialist & Thermal Systems Lead</li>
-                    <li><strong className="text-amber-400">Dr. Sarah Lin</strong> — Environmental Microbiologist & Permaculture Lead</li>
-                    <li><strong className="text-amber-400">Devon Reed</strong> — Municipal Zoning & HOA Rights Advocate</li>
-                    <li><strong className="text-stone-400">Roger Sikes</strong> — Editorial Director & Founder</li>
-                  </ul>
+                  <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-2">
+                    <div className="font-serif font-bold text-base text-stone-100">Roger Sikes — Founder &amp; Lead Editor</div>
+                    <p className="text-xs text-stone-300 leading-relaxed">
+                      Roger Sikes founded The Suburban Outpost to document research-backed, practical residential resilience guides and sizing calculators for suburban homeowners. All guides are provided for educational reference alongside applicable NEC, IRC, and EPA standards; readers should always consult licensed local tradespeople for permitted installations.
+                    </p>
+                  </div>
                   <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 font-mono text-xs text-stone-400">
-                    <strong>Editorial Office:</strong> contact@thesuburbanoutpost.com<br />
-                    <strong>Domain:</strong> thesuburbanoutpost.com
+                    <strong>Editorial Contact:</strong> editorial@thesuburbanoutpost.com<br />
+                    <strong>Website:</strong> https://thesuburbanoutpost.com
                   </div>
                 </div>
               </div>
@@ -903,7 +924,7 @@ export default function App() {
 
             <div className="mt-6 pt-4 border-t border-stone-800 flex justify-end">
               <button
-                onClick={() => setActiveModal(null)}
+                onClick={() => navigateToModal(null)}
                 className="px-5 py-2 rounded-xl bg-stone-800 hover:bg-stone-750 text-stone-200 font-mono text-xs font-bold transition-colors"
               >
                 Close Policy Window

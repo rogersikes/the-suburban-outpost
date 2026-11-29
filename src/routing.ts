@@ -1,7 +1,7 @@
 // Router & Canonical URL manager for The Suburban Outpost
 
 export interface RouteState {
-  view: 'reader' | 'console';
+  view: 'reader' | 'calculators' | 'console';
   articleSlug: string | null;
   category: string;
   modal: 'about' | 'editorial' | 'affiliate' | 'privacy' | 'contact' | 'terms' | null;
@@ -37,6 +37,11 @@ export function parsePath(pathname: string): RouteState {
   // Admin route
   if (clean === '/admin' || clean === '/console') {
     return { view: 'console', articleSlug: null, category: 'All Dispatches', modal: null };
+  }
+
+  // Interactive Calculators hub
+  if (clean === '/calculators') {
+    return { view: 'calculators', articleSlug: null, category: 'All Dispatches', modal: null };
   }
 
   // Modals / Info pages

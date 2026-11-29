@@ -17,8 +17,8 @@ import {
 } from 'lucide-react';
 
 interface HeaderProps {
-  currentView: 'reader' | 'console';
-  setCurrentView: (view: 'reader' | 'console') => void;
+  currentView: 'reader' | 'calculators' | 'console';
+  setCurrentView: (view: 'reader' | 'calculators' | 'console') => void;
   activeCategory: string;
   setActiveCategory: (cat: string) => void;
   onSearch: (q: string) => void;
@@ -57,37 +57,38 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-50 bg-stone-950/95 backdrop-blur-md border-b border-stone-800 text-stone-200">
-      {/* Top Outpost Ticker & Telemetry Bar (Desktop only, minimal on mobile) */}
+      {/* Top Bar */}
       <div className="bg-stone-900 border-b border-stone-800 px-3 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-xs text-stone-300 font-mono">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center space-x-3 sm:space-x-4">
             <span className="flex items-center text-emerald-400 font-semibold truncate">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping mr-1.5 shrink-0 inline-block"></span>
               thesuburbanoutpost.com
             </span>
             <span className="hidden sm:inline-block text-stone-600">|</span>
-            <span className="hidden md:flex items-center space-x-1.5 text-amber-300">
-              <Zap className="w-3.5 h-3.5 text-amber-400" />
-              <span>Solar Grid: 4.8kW Floating</span>
-            </span>
-            <span className="hidden lg:flex items-center space-x-1.5 text-sky-300">
-              <Droplets className="w-3.5 h-3.5 text-sky-400" />
-              <span>Cisterns: 2,450 Gal</span>
-            </span>
-            <span className="hidden sm:inline-block text-stone-600">|</span>
-            <button
-              onClick={() => window.dispatchEvent(new CustomEvent('open-rebate-calculator'))}
+            <a
+              href="/calculators"
+              onClick={(e) => {
+                e.preventDefault();
+                setCurrentView('calculators');
+              }}
               className="hidden sm:flex items-center space-x-1.5 text-amber-400 hover:text-amber-300 font-semibold transition-colors cursor-pointer"
-              title="Calculate 30% Federal Clean Energy Tax Credit"
             >
               <Calculator className="w-3.5 h-3.5 text-amber-400" />
-              <span>30% Clean Energy Rebate Calculator</span>
+              <span>Interactive Sizing Calculators</span>
+            </a>
+            <span className="hidden md:inline-block text-stone-600">|</span>
+            <button
+              onClick={() => window.dispatchEvent(new CustomEvent('open-rebate-calculator'))}
+              className="hidden md:flex items-center space-x-1.5 text-stone-300 hover:text-amber-300 font-semibold transition-colors cursor-pointer"
+              title="Calculate 30% Federal Clean Energy Tax Credit"
+            >
+              <span>30% Clean Energy Tax Credit</span>
             </button>
           </div>
 
           <div className="flex items-center space-x-2 text-[11px] sm:text-xs">
             <span className="text-stone-400 hidden sm:inline">
-              Residential Autonomy & Off-Grid Media
+              Suburban Off-Grid &amp; Self-Reliance Field Guides
             </span>
             <span className="text-amber-500/90 font-mono font-semibold sm:hidden">
               EST. 2026
@@ -99,8 +100,14 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Main Brand Row */}
       <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 sm:py-4 flex items-center justify-between gap-3">
         {/* Logo and Tagline */}
-        <div 
-          onClick={() => { setCurrentView('reader'); setActiveCategory('All Dispatches'); setMobileMenuOpen(false); }}
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            setCurrentView('reader');
+            setActiveCategory('All Dispatches');
+            setMobileMenuOpen(false);
+          }}
           className="cursor-pointer group flex items-center space-x-2.5 sm:space-x-4 min-w-0"
         >
           <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-amber-600 to-amber-800 p-0.5 shadow-md flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -110,18 +117,18 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
           <div className="min-w-0">
             <div className="flex items-center space-x-2">
-              <h1 className="font-serif text-lg sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-stone-100 group-hover:text-amber-400 transition-colors truncate">
+              <span className="font-serif text-lg sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-stone-100 group-hover:text-amber-400 transition-colors truncate">
                 THE SUBURBAN OUTPOST
-              </h1>
+              </span>
               <span className="hidden sm:inline-block text-[11px] uppercase tracking-wider px-2 py-0.5 bg-amber-500/10 text-amber-400 border border-amber-500/30 rounded font-mono font-bold shrink-0">
                 EST. 2026
               </span>
             </div>
             <p className="text-xs sm:text-sm text-stone-400 tracking-normal sm:tracking-wide font-sans truncate">
-              Practical Off-Grid Power, Water & Heat for Suburban Homes
+              Practical Off-Grid Power, Water &amp; Heat for Suburban Homes
             </p>
           </div>
-        </div>
+        </a>
 
         {/* Desktop Search Bar */}
         <div className="hidden md:block w-72 lg:w-88 relative shrink-0">
@@ -224,39 +231,30 @@ export const Header: React.FC<HeaderProps> = ({
               <Calculator className="w-4 h-4" />
               <span>30% Clean Energy Rebate Calculator</span>
             </button>
-            <button
-              onClick={() => {
+            <a
+              href="/calculators"
+              onClick={(e) => {
+                e.preventDefault();
                 setMobileMenuOpen(false);
-                const el = document.getElementById('readiness-calculator-section');
-                if (el) el.scrollIntoView({ behavior: 'smooth' });
+                setCurrentView('calculators');
               }}
               className="w-full flex items-center justify-center space-x-2 py-3 px-4 rounded-xl bg-stone-900 border border-stone-800 text-stone-200 hover:text-amber-400 font-semibold text-sm"
             >
               <Calculator className="w-4 h-4 text-amber-400" />
-              <span>Launch Readiness Calculator</span>
-            </button>
-            <button
-              onClick={() => {
-                setMobileMenuOpen(false);
-                window.open('https://www.amazon.com/dp/B09MVJP7MV?tag=thesuburbanoutpost-20', '_blank');
-              }}
-              className="w-full flex items-center justify-center space-x-2 py-3 px-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold text-sm"
-            >
-              <ShoppingBag className="w-4 h-4 text-amber-400" />
-              <span>Browse Tested Amazon Hardware</span>
-            </button>
+              <span>Interactive Sizing Calculators</span>
+            </a>
           </div>
         </div>
       )}
 
       {/* Navigation Categories Row (Swipeable on Mobile) */}
-      {currentView === 'reader' && (
+      {currentView !== 'console' && (
         <div className="border-t border-stone-800/80 bg-stone-950/90">
           <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2 sm:py-2.5 overflow-x-auto scrollbar-none">
             <div className="flex items-center space-x-1.5 sm:space-x-2.5 w-max">
               {categories.map((cat) => {
                 const Icon = cat.icon;
-                const isSelected = activeCategory === cat.name;
+                const isSelected = currentView === 'reader' && activeCategory === cat.name;
                 return (
                   <button
                     key={cat.name}
@@ -272,6 +270,21 @@ export const Header: React.FC<HeaderProps> = ({
                   </button>
                 );
               })}
+              <a
+                href="/calculators"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setCurrentView('calculators');
+                }}
+                className={`flex items-center space-x-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
+                  currentView === 'calculators'
+                    ? 'bg-amber-600/20 text-amber-300 border border-amber-500/50 shadow-sm'
+                    : 'text-amber-400/90 hover:text-amber-300 hover:bg-stone-900 border border-transparent'
+                }`}
+              >
+                <Calculator className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span>Calculators</span>
+              </a>
             </div>
           </div>
         </div>

@@ -1123,58 +1123,13 @@ function sanitizeArticleProducts(art: any) {
 }
 
 function sanitizeArticleAuthor(art: any) {
-  const cat = (art.category || '').toLowerCase();
-  let author = {
+  art.author = {
     name: "Roger Sikes",
-    role: "Founder & Lead Field Editor",
+    role: "Founder & Lead Editor",
     avatar: "/avatars/roger-sikes.svg",
-    credentials: "Field Test Director & Systems Architect",
-    bio: "Roger Sikes founded The Suburban Outpost to provide rigorously tested engineering manuals for suburban self-reliance. He coordinates peer review across the technical staff, ensuring every guide complies with building codes and neighborhood realities."
+    credentials: "Suburban Off-Grid Researcher & Independent Systems Builder",
+    bio: "Roger Sikes founded The Suburban Outpost to document practical, code-aware backup power, rainwater catchment, and emergency heating systems designed specifically for suburban lots and HOA neighborhoods."
   };
-
-  if (cat.includes('water')) {
-    author = {
-      name: "Elena Rostova, PE",
-      role: "Hydrological Systems Engineer & Water Infrastructure Lead",
-      avatar: "/avatars/elena-rostova.svg",
-      credentials: "PE (Civil/Environmental Hydrology), ASSE 1061 Certified",
-      bio: "Elena Rostova is a licensed professional engineer specializing in decentralized residential hydrology, submersible deep well pressure systems, gravity-fed cistern engineering, and stealth HOA-compliant rainwater harvesting infrastructure."
-    };
-  } else if (cat.includes('solar') || cat.includes('power') || cat.includes('battery') || cat.includes('electric')) {
-    author = {
-      name: "Marcus Vance",
-      role: "Master Electrician & Solar Off-Grid Specialist",
-      avatar: "/avatars/marcus-vance.svg",
-      credentials: "Master Electrician (NEC 702/705), NABCEP PV Professional",
-      bio: "Marcus Vance has spent 18 years engineering suburban backup electrical systems, LiFePO4 server rack storage banks, zero-noise manual transfer interlocks, and code-compliant residential solar microgrids."
-    };
-  } else if (cat.includes('heat') || cat.includes('stove') || cat.includes('wood') || cat.includes('flue')) {
-    author = {
-      name: "Caleb Thorne",
-      role: "Certified Hearth Specialist & Thermal Systems Lead",
-      avatar: "/avatars/caleb-thorne.svg",
-      credentials: "NFI Certified Woodburning Specialist, CSIA Hearth Inspector",
-      bio: "Caleb Thorne leads thermal systems evaluation for The Suburban Outpost, testing EPA 2026 clean air biomass stoves, double-wall chimney clearances, secondary flue draft physics, and suburban firewood seasoning."
-    };
-  } else if (cat.includes('sanitat') || cat.includes('toilet') || cat.includes('food') || cat.includes('homestead')) {
-    author = {
-      name: "Dr. Sarah Lin",
-      role: "Environmental Microbiologist & Permaculture Lead",
-      avatar: "/avatars/sarah-lin.svg",
-      credentials: "Ph.D. Microbiology, Permaculture Design Certificate (PDC)",
-      bio: "Dr. Sarah Lin specializes in residential closed-loop sanitation, urine-diverting waterless composting toilets, root cellar micro-climates, and safe long-term household food preservation within municipal boundaries."
-    };
-  } else if (cat.includes('legal') || cat.includes('code') || cat.includes('hoa') || cat.includes('urban') || cat.includes('fringe')) {
-    author = {
-      name: "Devon Reed",
-      role: "Municipal Zoning & HOA Rights Advocate",
-      avatar: "/avatars/devon-reed.svg",
-      credentials: "J.D., Former Planning Commission Consultant",
-      bio: "Devon Reed focuses on suburban zoning defense, Federal OTARD solar protections, municipal rainwater collection rights, and stealth property perimeter design within strict HOA deed covenants."
-    };
-  }
-
-  art.author = author;
 }
 
 function loadVaultFromDisk() {
@@ -4824,10 +4779,55 @@ function renderMarkdownToHtml(markdown: string): string {
   return htmlParts.join('\n');
 }
 
+function wrapWithSsrShell(innerHtml: string): string {
+  return `
+    <div class="min-h-screen bg-stone-950 text-stone-100 flex flex-col justify-between">
+      <nav aria-label="Primary Navigation" class="border-b border-stone-800 bg-stone-900/90 sticky top-0 z-50 px-4 py-3">
+        <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4">
+          <a href="/" class="flex items-center space-x-2 text-stone-100 hover:text-amber-400 font-serif font-bold text-xl tracking-tight">
+            <span>The Suburban Outpost</span>
+          </a>
+          <div class="flex flex-wrap items-center gap-4 text-xs font-mono">
+            <a href="/" class="text-stone-300 hover:text-amber-400">Home</a>
+            <a href="/category/solar-and-power" class="text-stone-300 hover:text-amber-400">Solar &amp; Power</a>
+            <a href="/category/water-systems" class="text-stone-300 hover:text-amber-400">Water Systems</a>
+            <a href="/category/heating-and-stoves" class="text-stone-300 hover:text-amber-400">Heating &amp; Stoves</a>
+            <a href="/category/sanitation" class="text-stone-300 hover:text-amber-400">Sanitation</a>
+            <a href="/category/urban-and-fringe" class="text-stone-300 hover:text-amber-400">Urban &amp; Fringe</a>
+            <a href="/category/legal-and-codes" class="text-stone-300 hover:text-amber-400">Legal &amp; Codes</a>
+            <a href="/calculators" class="text-amber-400 hover:text-amber-300 font-semibold">Calculators</a>
+          </div>
+        </div>
+      </nav>
+
+      <div class="flex-grow">
+        ${innerHtml}
+      </div>
+
+      <footer class="border-t border-stone-800 bg-stone-900/60 py-8 px-4 mt-16 text-center text-xs text-stone-400">
+        <div class="max-w-5xl mx-auto space-y-4">
+          <div class="flex flex-wrap justify-center gap-4 text-xs font-mono text-stone-300">
+            <a href="/" class="hover:text-amber-400">Home</a>
+            <a href="/calculators" class="hover:text-amber-400">Calculators</a>
+            <a href="/about" class="hover:text-amber-400">About</a>
+            <a href="/editorial" class="hover:text-amber-400">Editorial Standards</a>
+            <a href="/affiliate" class="hover:text-amber-400">Affiliate Disclosure</a>
+            <a href="/privacy" class="hover:text-amber-400">Privacy Policy</a>
+            <a href="/contact" class="hover:text-amber-400">Contact</a>
+            <a href="/terms" class="hover:text-amber-400">Terms &amp; Disclaimers</a>
+          </div>
+          <p class="text-stone-500 max-w-xl mx-auto">The Suburban Outpost publishes practical off-grid backup power, rainwater catchment, and residential resilience guides for suburban and urban fringe homes.</p>
+          <p class="text-stone-600 font-mono">&copy; ${new Date().getFullYear()} The Suburban Outpost. All rights reserved.</p>
+        </div>
+      </footer>
+    </div>
+  `;
+}
+
 function renderArticleHtml(art: any): string {
   const bodyHtml = renderMarkdownToHtml(art.contentMarkdown || '');
   const authorName = art.author?.name || 'Roger Sikes';
-  const authorRole = art.author?.role || 'Lead Field Editor';
+  const authorRole = art.author?.role || 'Founder & Lead Editor';
   const publishedDate = art.publishedAt || '';
   const readingTime = art.readingTime || '10 min read';
   const image = art.featuredImage || '';
@@ -4861,23 +4861,23 @@ function renderArticleHtml(art: any): string {
     `).join('');
     productsHtml = `
       <section class="products-container mt-10 pt-6 border-t border-stone-800">
-        <h3 class="text-xl font-serif font-bold text-stone-100 mb-4">Recommended Field Hardware & Components</h3>
+        <h3 class="text-xl font-serif font-bold text-stone-100 mb-4">Recommended Field Hardware &amp; Components</h3>
         ${prodCards}
       </section>
     `;
   }
 
-  return `
-    <div class="min-h-screen bg-stone-950 text-stone-100">
-      <article class="max-w-4xl mx-auto px-4 py-8 sm:py-12">
+  return wrapWithSsrShell(`
+    <main class="max-w-4xl mx-auto px-4 py-8 sm:py-12">
+      <article>
         <header class="mb-8 border-b border-stone-800 pb-6">
           <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-3">
-            <span>${art.category || 'Field Dispatch'}</span> • <span>${readingTime}</span> • <span>${publishedDate}</span>
+            <span>${art.category || 'Field Dispatch'}</span> &bull; <span>${readingTime}</span> &bull; <span>${publishedDate}</span>
           </div>
           <h1 class="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">${art.title}</h1>
           ${art.subtitle ? `<p class="text-lg text-stone-300 font-light leading-relaxed mb-6">${art.subtitle}</p>` : ''}
           <div class="flex items-center space-x-3 text-sm text-stone-400">
-            <span>Written by <strong class="text-stone-200">${authorName}</strong> — ${authorRole}</span>
+            <span>Written by <strong class="text-stone-200">${authorName}</strong> &mdash; ${authorRole}</span>
           </div>
         </header>
 
@@ -4895,37 +4895,38 @@ function renderArticleHtml(art: any): string {
         ${productsHtml}
         ${faqsHtml}
       </article>
-    </div>
-  `;
+    </main>
+  `);
 }
 
 function renderHomepageHtml(): string {
-  const recentArticles = ARTICLES_STORE.slice(0, 10);
-  const listItems = recentArticles.map(a => `
+  const listItems = ARTICLES_STORE.map(a => `
     <article class="p-5 rounded-2xl bg-stone-900 border border-stone-800 mb-6">
-      <div class="text-xs font-mono text-amber-500 mb-1 uppercase">${a.category || 'Guide'} • ${a.readingTime || '10 min'}</div>
+      <div class="text-xs font-mono text-amber-500 mb-1 uppercase">${a.category || 'Guide'} &bull; ${a.readingTime || '10 min'}</div>
       <h2 class="text-2xl font-serif font-bold text-stone-100 mb-2">
         <a href="/articles/${a.slug}" class="hover:text-amber-400">${a.title}</a>
       </h2>
       <p class="text-stone-300 text-sm mb-3">${a.summary || a.subtitle || ''}</p>
-      <a href="/articles/${a.slug}" class="text-xs font-mono text-amber-400 font-semibold underline">Read Guide &rarr;</a>
+      <a href="/articles/${a.slug}" class="text-xs font-mono text-amber-400 font-semibold underline">Read Field Guide &rarr;</a>
     </article>
   `).join('');
 
-  return `
-    <div class="min-h-screen bg-stone-950 text-stone-100">
-      <main class="max-w-5xl mx-auto px-4 py-8">
-        <header class="mb-10 text-center">
-          <h1 class="text-4xl sm:text-5xl font-serif font-extrabold text-stone-100 mb-4">The Suburban Outpost</h1>
-          <p class="text-lg text-stone-300 max-w-2xl mx-auto">Engineering residential self-reliance: quiet solar power storage, stealth rainwater catchment, clean-burn wood heat, and practical off-grid solutions.</p>
-        </header>
-        <section class="latest-dispatches">
-          <h3 class="text-xl font-serif font-bold text-stone-200 pb-3 mb-6 border-b border-stone-800">Latest Field Dispatches</h3>
-          ${listItems}
-        </section>
-      </main>
-    </div>
-  `;
+  return wrapWithSsrShell(`
+    <main class="max-w-5xl mx-auto px-4 py-8 sm:py-12">
+      <header class="mb-10 text-center">
+        <h1 class="text-4xl sm:text-5xl font-serif font-extrabold text-stone-100 mb-4">The Suburban Outpost</h1>
+        <p class="text-lg text-stone-300 max-w-2xl mx-auto">Practical residential self-reliance guides: quiet LiFePO4 solar backup power, HOA-compliant rainwater catchment, clean-burn emergency heating, and interactive sizing calculators for suburban homes.</p>
+        <div class="mt-6 flex flex-wrap justify-center gap-3 text-xs font-mono">
+          <a href="/calculators" class="px-4 py-2 rounded-xl bg-amber-500 text-stone-950 font-bold">Open Interactive Sizing Calculators &rarr;</a>
+          <a href="/about" class="px-4 py-2 rounded-xl border border-stone-700 text-stone-200">About &amp; Editorial Standards</a>
+        </div>
+      </header>
+      <section class="latest-dispatches">
+        <h2 class="text-xl font-serif font-bold text-stone-200 pb-3 mb-6 border-b border-stone-800">Complete Field Guide Library (${ARTICLES_STORE.length} Guides)</h2>
+        ${listItems}
+      </section>
+    </main>
+  `);
 }
 
 function renderInstitutionalHtml(cleanPath: string): string {
@@ -4934,45 +4935,45 @@ function renderInstitutionalHtml(cleanPath: string): string {
   if (cleanPath === '/about') {
     pageContent = `
       <header class="mb-8 border-b border-stone-800 pb-6">
-        <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Institutional Blueprint • Core Principles</div>
+        <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">About This Publication</div>
         <h1 class="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">About The Suburban Outpost</h1>
-        <p class="text-lg text-stone-300 font-light leading-relaxed">Quiet, code-compliant residential engineering for suburban lots, dense subdivisions, and urban fringe homesteads.</p>
+        <p class="text-lg text-stone-300 font-light leading-relaxed">Quiet, code-aware residential self-reliance guides for suburban lots, subdivisions, and urban fringe homes.</p>
       </header>
 
       <section class="space-y-6 text-stone-300 text-base sm:text-lg leading-relaxed">
         <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">Our Core Mission</h2>
-        <p>Most off-grid guides assume you own 40 acres of unrestricted timberland in Idaho or Alaska where noise, setback lines, visual camouflage, and municipal building inspectors do not exist. In contrast, <strong>The Suburban Outpost</strong> was built from the ground up to solve the real-world engineering constraints facing the 175+ million people living in modern American subdivisions, master-planned developments, and suburban fringe townships.</p>
+        <p>Most off-grid guides assume you own 40 acres of unrestricted timberland where noise limits, setback lines, HOA covenants, and municipal building inspectors do not exist. <strong>The Suburban Outpost</strong> focuses on the real-world constraints facing homeowners in modern subdivisions and urban fringe neighborhoods.</p>
         
-        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">Four Guiding Engineering Pillars</h2>
+        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">Four Practical Guiding Principles</h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 my-6">
           <div class="p-5 rounded-xl border border-stone-800 bg-stone-900/60">
-            <h3 class="font-bold text-stone-100 text-lg mb-2 text-amber-400">1. Density-Appropriate Engineering</h3>
-            <p class="text-stone-400 text-sm">Every schematic and installation is evaluated against small property lines, zero lot lines, and neighbor proximity.</p>
+            <h3 class="font-bold text-stone-100 text-lg mb-2 text-amber-400">1. Density-Appropriate Sizing</h3>
+            <p class="text-stone-400 text-sm">Every sizing guide accounts for compact lot lines, attached garages, and neighbor proximity.</p>
           </div>
           <div class="p-5 rounded-xl border border-stone-800 bg-stone-900/60">
-            <h3 class="font-bold text-stone-100 text-lg mb-2 text-amber-400">2. Acoustical & Visual Stealth</h3>
-            <p class="text-stone-400 text-sm">We enforce strict sound ceilings (&lt;35dB continuous), vibration isolation, and hidden rainwater harvesting designs that comply with strict HOA aesthetics.</p>
+            <h3 class="font-bold text-stone-100 text-lg mb-2 text-amber-400">2. Low-Noise &amp; Visual Discretion</h3>
+            <p class="text-stone-400 text-sm">We emphasize quiet LiFePO4 battery backup, acoustic baffling, and below-fence rainwater catchment that fits neighborhood aesthetics.</p>
           </div>
           <div class="p-5 rounded-xl border border-stone-800 bg-stone-900/60">
-            <h3 class="font-bold text-stone-100 text-lg mb-2 text-amber-400">3. Building Code & Fire Safety Compliance</h3>
-            <p class="text-stone-400 text-sm">We engineer all circuits to the National Electrical Code (NEC / NFPA 70), EPA clean air wood stove particulate standards, and municipal plumbing codes.</p>
+            <h3 class="font-bold text-stone-100 text-lg mb-2 text-amber-400">3. Code &amp; Safety Awareness</h3>
+            <p class="text-stone-400 text-sm">Guides reference NEC Article 702 transfer switches, EPA Step-2 clean-burn stoves, and IRC clearances so homeowners know what to verify with licensed contractors and local inspectors.</p>
           </div>
           <div class="p-5 rounded-xl border border-stone-800 bg-stone-900/60">
-            <h3 class="font-bold text-stone-100 text-lg mb-2 text-amber-400">4. Zero Snake-Oil Policy</h3>
-            <p class="text-stone-400 text-sm">No perpetual energy gimmicks, unverified gravity generators, or dubious water purifiers. Every system is rooted in verified thermodynamics and real-world amp-draws.</p>
+            <h3 class="font-bold text-stone-100 text-lg mb-2 text-amber-400">4. Verifiable Math Over Hype</h3>
+            <p class="text-stone-400 text-sm">No survivalist scare tactics or miracle energy gimmicks. Every guide focuses on realistic watt-hours, gallons, BTUs, and trade-offs.</p>
           </div>
         </div>
 
-        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">Editorial Staff & Field Team</h2>
+        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">Founder &amp; Editor</h2>
         <div class="p-6 rounded-2xl border border-stone-800 bg-stone-900 my-6">
           <div class="flex items-center space-x-4 mb-4">
             <div class="w-14 h-14 rounded-full bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 font-serif font-bold text-2xl">RS</div>
             <div>
               <div class="font-serif font-bold text-xl text-stone-100">Roger Sikes</div>
-              <div class="text-xs font-mono text-amber-400">Chief Field Engineer & Lead Editor</div>
+              <div class="text-xs font-mono text-amber-400">Founder &amp; Lead Editor</div>
             </div>
           </div>
-          <p class="text-sm text-stone-300 leading-relaxed">Roger Sikes has over 15 years of hands-on experience designing off-grid residential electrical systems, high-efficiency secondary heating retrofits, and closed-loop rainwater catchment. His background spans residential electrical wiring under NEC guidelines, LiFePO4 battery storage arrays, and micro-hydro and hybrid solar inverters. Roger leads all hardware evaluation, teardowns, and schematic reviews for The Suburban Outpost.</p>
+          <p class="text-sm text-stone-300 leading-relaxed">Roger Sikes founded The Suburban Outpost to research and document practical residential backup power, rainwater catchment, and emergency heating systems for suburban homes. All articles and calculators are provided for educational reference; consult licensed local tradespeople and municipal inspectors before performing permitted electrical, plumbing, or heating work.</p>
         </div>
       </section>
     `;
@@ -5115,43 +5116,11 @@ function renderInstitutionalHtml(cleanPath: string): string {
     `;
   }
 
-  return `
-    <div class="min-h-screen bg-stone-950 text-stone-100 flex flex-col justify-between">
-      <nav class="border-b border-stone-800 bg-stone-900/80 backdrop-blur sticky top-0 z-50 px-4 py-3">
-        <div class="max-w-5xl mx-auto flex items-center justify-between">
-          <a href="/" class="flex items-center space-x-2 text-stone-100 hover:text-amber-400 font-serif font-bold text-xl tracking-tight">
-            <span class="text-amber-500 font-mono">[⬡]</span>
-            <span>The Suburban Outpost</span>
-          </a>
-          <div class="flex items-center space-x-4 text-xs font-mono">
-            <a href="/" class="text-stone-300 hover:text-amber-400">Home</a>
-            <a href="/calculators" class="text-stone-300 hover:text-amber-400">Calculators</a>
-            <a href="/about" class="text-stone-300 hover:text-amber-400">About</a>
-          </div>
-        </div>
-      </nav>
-
-      <main class="max-w-4xl mx-auto px-4 py-8 sm:py-12 flex-grow">
-        ${pageContent}
-      </main>
-
-      <footer class="border-t border-stone-800 bg-stone-900/60 py-8 px-4 mt-16 text-center text-xs text-stone-400">
-        <div class="max-w-5xl mx-auto space-y-4">
-          <div class="flex flex-wrap justify-center gap-4 text-xs font-mono text-stone-300">
-            <a href="/" class="hover:text-amber-400">Home</a>
-            <a href="/about" class="hover:text-amber-400">About Us</a>
-            <a href="/editorial" class="hover:text-amber-400">Editorial Policy</a>
-            <a href="/affiliate" class="hover:text-amber-400">Affiliate Disclosure</a>
-            <a href="/privacy" class="hover:text-amber-400">Privacy Policy</a>
-            <a href="/contact" class="hover:text-amber-400">Contact Us</a>
-            <a href="/terms" class="hover:text-amber-400">Terms & Disclaimers</a>
-          </div>
-          <p class="text-stone-500 max-w-xl mx-auto">The Suburban Outpost provides residential self-reliance blueprints. Compliant with FTC 16 CFR § 255 & Google AdSense Publisher Policies (pub-7519914520551172).</p>
-          <p class="text-stone-600 font-mono">© ${new Date().getFullYear()} The Suburban Outpost. All rights reserved.</p>
-        </div>
-      </footer>
-    </div>
-  `;
+  return wrapWithSsrShell(`
+    <main class="max-w-4xl mx-auto px-4 py-8 sm:py-12">
+      ${pageContent}
+    </main>
+  `);
 }
 
 /**
@@ -5175,7 +5144,7 @@ function renderCategoryHtml(catSlug: string): { catName: string; html: string } 
   const matching = ARTICLES_STORE.filter(a => (a.category || '').toLowerCase() === catName.toLowerCase());
   const listItems = (matching.length > 0 ? matching : ARTICLES_STORE.slice(0, 10)).map(a => `
     <article class="p-5 rounded-2xl bg-stone-900 border border-stone-800 mb-6">
-      <div class="text-xs font-mono text-amber-500 mb-1 uppercase">${a.category || catName} • ${a.readingTime || '12 min read'}</div>
+      <div class="text-xs font-mono text-amber-500 mb-1 uppercase">${a.category || catName} &bull; ${a.readingTime || '12 min read'}</div>
       <h2 class="text-2xl font-serif font-bold text-stone-100 mb-2">
         <a href="/articles/${a.slug}" class="hover:text-amber-400">${a.title}</a>
       </h2>
@@ -5186,55 +5155,54 @@ function renderCategoryHtml(catSlug: string): { catName: string; html: string } 
 
   return {
     catName,
-    html: `
-      <div class="min-h-screen bg-stone-950 text-stone-100">
-        <main class="max-w-5xl mx-auto px-4 py-8">
-          <header class="mb-10 border-b border-stone-800 pb-6">
-            <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Category Archive</div>
-            <h1 class="text-3xl sm:text-5xl font-serif font-extrabold text-stone-100 mb-3">${catName} Field Guides</h1>
-            <p class="text-lg text-stone-300 max-w-3xl">Engineering schematics, sizing math, and code-compliant off-grid installations for ${catName.toLowerCase()} in suburban and urban fringe homes.</p>
-          </header>
-          <section class="category-dispatches">
-            ${listItems}
-          </section>
-        </main>
-      </div>
-    `
+    html: wrapWithSsrShell(`
+      <main class="max-w-5xl mx-auto px-4 py-8 sm:py-12">
+        <header class="mb-10 border-b border-stone-800 pb-6">
+          <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Category Archive</div>
+          <h1 class="text-3xl sm:text-5xl font-serif font-extrabold text-stone-100 mb-3">${catName} Field Guides</h1>
+          <p class="text-lg text-stone-300 max-w-3xl">Sizing math, hardware comparisons, and code-aware off-grid guides for ${catName.toLowerCase()} in suburban and urban fringe homes.</p>
+        </header>
+        <section class="category-dispatches">
+          ${listItems}
+        </section>
+      </main>
+    `)
   };
 }
 
 function renderCalculatorsHtml(): string {
-  return `
-    <div class="min-h-screen bg-stone-950 text-stone-100">
-      <main class="max-w-5xl mx-auto px-4 py-8 sm:py-12">
-        <header class="mb-8 border-b border-stone-800 pb-6">
-          <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Interactive Engineering Tools</div>
-          <h1 class="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">Off-Grid Readiness, Battery &amp; Rainwater Calculators</h1>
-          <p class="text-lg text-stone-300 font-light leading-relaxed">Size your residential LiFePO4 battery bank, backup solar array wattage, and rooftop rainwater catchment storage for multi-day suburban outages.</p>
-        </header>
-        <section class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-          <div class="p-6 rounded-2xl border border-stone-800 bg-stone-900/60">
-            <h2 class="font-serif text-xl font-bold text-amber-300 mb-2">1. Critical Load &amp; Battery Sizing</h2>
-            <p class="text-sm text-stone-300 leading-relaxed">Calculate daily kWh baseline across refrigerators (2.4 kWh/day), deep well pumps (3.5 kWh/day), communications (1.4 kWh/day), medical CPAP loads, and induction cooking to determine 48V LiFePO4 amp-hour reserves.</p>
-          </div>
-          <div class="p-6 rounded-2xl border border-stone-800 bg-stone-900/60">
-            <h2 class="font-serif text-xl font-bold text-amber-300 mb-2">2. Rooftop Rainwater Yield</h2>
-            <p class="text-sm text-stone-300 leading-relaxed">Apply the standard catchment formula (Roof Sq Ft &times; Rainfall Inches &times; 0.623 &times; 0.85 collection efficiency) to size discreet below-fence cisterns and first-flush diverters.</p>
-          </div>
-          <div class="p-6 rounded-2xl border border-stone-800 bg-stone-900/60">
-            <h2 class="font-serif text-xl font-bold text-amber-300 mb-2">3. Transfer Switch &amp; Surge Check</h2>
-            <p class="text-sm text-stone-300 leading-relaxed">Verify 3x–5x inductive motor startup inrush requirements and map critical 120V/240V circuits for an NEC 702 manual transfer switch.</p>
-          </div>
-        </section>
-      </main>
-    </div>
-  `;
+  return wrapWithSsrShell(`
+    <main class="max-w-5xl mx-auto px-4 py-8 sm:py-12">
+      <header class="mb-10 border-b border-stone-800 pb-6">
+        <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Suburban Self-Reliance Engineering Tools</div>
+        <h1 class="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">Off-Grid Battery, Rainwater &amp; Transfer Switch Calculators</h1>
+        <p class="text-lg text-stone-300 font-light leading-relaxed">Interactive residential sizing calculators for 48V LiFePO4 battery banks, rooftop rainwater catchment and first-flush diverters, and NEC Article 702 manual transfer switch surge loads.</p>
+      </header>
+      <section class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+        <div class="p-6 rounded-2xl border border-stone-800 bg-stone-900/60">
+          <h2 class="font-serif text-xl font-bold text-amber-300 mb-2">1. Suburban Readiness &amp; 48V LiFePO4 Battery Sizer</h2>
+          <p class="text-sm text-stone-300 leading-relaxed mb-3">Calculate daily kilowatt-hour (kWh) requirements across kitchen refrigerators (1.8–2.4 kWh/day), gas furnace fans, deep well pumps, medical CPAP units, and home communications to size 48V LiFePO4 storage and portable solar arrays.</p>
+          <a href="/articles/diy-48v-lifepo4-garage-solar-storage-safe-for-suburbs" class="text-xs font-mono text-amber-400 underline">Read 48V LiFePO4 Garage Storage Guide &rarr;</a>
+        </div>
+        <div class="p-6 rounded-2xl border border-stone-800 bg-stone-900/60">
+          <h2 class="font-serif text-xl font-bold text-sky-300 mb-2">2. Rooftop Rainwater &amp; First-Flush Diverter Math</h2>
+          <p class="text-sm text-stone-300 leading-relaxed mb-3">Compute net storm capture and annual harvest using the catchment equation (Roof Footprint Sq Ft &times; Rainfall Inches &times; 0.623 &times; Roof Efficiency), plus 4-inch and 6-inch PVC first-flush standpipe lengths at 1.0–2.0 gallons per 100 sq ft.</p>
+          <a href="/articles/first-flush-rainwater-diverter-calculation-diy-residential-step-by-step-installation" class="text-xs font-mono text-sky-400 underline">Read First-Flush Diverter Sizing Guide &rarr;</a>
+        </div>
+        <div class="p-6 rounded-2xl border border-stone-800 bg-stone-900/60">
+          <h2 class="font-serif text-xl font-bold text-emerald-300 mb-2">3. NEC 702 Transfer Switch &amp; Peak Surge Check</h2>
+          <p class="text-sm text-stone-300 leading-relaxed mb-3">Select 120V and 240V critical household circuits to calculate running wattage, inductive motor startup inrush, 30A L14-30 vs. 50A SS2-50 inlet utilization, and NEC Table 310.16 copper wire gauge minimums.</p>
+          <a href="/articles/nec-702-manual-transfer-switch-installation-diy-residential-step-by-step-installation" class="text-xs font-mono text-emerald-400 underline">Read NEC 702 Transfer Switch Guide &rarr;</a>
+        </div>
+      </section>
+    </main>
+  `);
 }
 
 function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
   let canonicalUrl = 'https://thesuburbanoutpost.com/';
-  let title = 'The Suburban Outpost - Off-Grid Living & Content Engine';
-  let description = 'Engineering residential self-reliance: quiet solar power storage, stealth rainwater catchment, clean-burn wood heat, and practical off-grid solutions for suburban and urban fringe homes.';
+  let title = 'The Suburban Outpost | Suburban Off-Grid Living & Self-Reliance Guides';
+  let description = 'Practical residential self-reliance guides: quiet solar power storage, stealth rainwater catchment, clean-burn wood heat, and off-grid engineering calculators for suburban homes.';
   let ogType = 'website';
   let ogImage = 'https://thesuburbanoutpost.com/favicon.svg';
   let robotsTag = '';
@@ -5273,7 +5241,7 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
         "dateModified": art.updatedAt || art.publishedAt || new Date().toISOString(),
         "author": {
           "@type": "Person",
-          "name": art.author?.name || "Chief Field Engineer"
+          "name": art.author?.name || "Roger Sikes"
         },
         "publisher": {
           "@type": "Organization",
@@ -5316,7 +5284,7 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
   } else if (cleanPath === '/calculators') {
     canonicalUrl = 'https://thesuburbanoutpost.com/calculators';
     title = 'Off-Grid Solar, Battery & Rainwater Calculators | The Suburban Outpost';
-    description = 'Interactive engineering calculators for residential solar sizing, battery storage amp-hours, and rooftop rainwater harvesting yields.';
+    description = 'Interactive sizing calculators for residential 48V LiFePO4 battery storage, rooftop rainwater harvesting & first-flush diverters, and NEC 702 transfer switches.';
     ssrBodyHtml = renderCalculatorsHtml();
   } else if (cleanPath.startsWith('/category/')) {
     const catSlug = cleanPath.replace('/category/', '');
