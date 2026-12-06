@@ -4969,29 +4969,29 @@ function renderArticleHtml(art: any): string {
   }
 
   return wrapWithSsrShell(`
-    <main class="max-w-4xl mx-auto px-4 py-8 sm:py-12">
+    <main class="max-w-4xl mx-auto px-4 py-5 sm:py-8">
       <article>
-        <header class="mb-8 border-b border-stone-800 pb-6">
-          <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-3">
-            <span>${art.category || 'Field Dispatch'}</span> &bull; <span>${readingTime}</span> &bull; <span>${publishedDate}</span>
+        <header class="mb-5 pb-4 border-b border-stone-800">
+          <div class="text-xs font-mono text-amber-400 tracking-wide mb-2">
+            <span>${art.category || 'Field Dispatch'}</span> &middot; <span>${readingTime}</span> &middot; <span>${publishedDate}</span>
           </div>
-          <h1 class="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">${art.title}</h1>
-          ${art.subtitle ? `<p class="text-lg text-stone-300 font-light leading-relaxed mb-6">${art.subtitle}</p>` : ''}
-          <div class="flex items-center space-x-3 text-sm text-stone-400">
-            <span>Written by <strong class="text-stone-200">${authorName}</strong> &mdash; ${authorRole}</span>
+          <h1 class="font-serif text-2xl sm:text-4xl font-extrabold text-stone-100 mb-2 leading-tight">${art.title}</h1>
+          ${art.subtitle ? `<p class="text-base sm:text-lg text-stone-300 leading-snug mb-3">${art.subtitle}</p>` : ''}
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-400">
+            <span>Written by <strong class="text-stone-200">${authorName}</strong> &middot; ${authorRole}</span>
           </div>
         </header>
 
-        ${image ? `
-        <figure class="mb-8 rounded-2xl overflow-hidden border border-stone-800">
-          <img src="${image}" alt="${art.title}" class="w-full h-auto max-h-[500px] object-cover" />
-          ${caption ? `<figcaption class="p-3 bg-stone-900 text-xs text-stone-400 font-mono border-t border-stone-800">${caption}</figcaption>` : ''}
-        </figure>
-        ` : ''}
-
-        <div class="article-content space-y-4 text-stone-300 text-base sm:text-lg leading-relaxed">
+        <div class="article-content space-y-4 text-stone-300 text-base sm:text-lg leading-relaxed max-w-3xl">
           ${bodyHtml}
         </div>
+
+        ${image ? `
+        <figure class="my-8 rounded-2xl overflow-hidden border border-stone-800">
+          <img src="${image}" alt="${art.title}" class="w-full h-auto max-h-[420px] object-cover" />
+          ${caption ? `<figcaption class="p-3 bg-stone-900 text-xs text-stone-400 font-serif italic border-t border-stone-800">${caption}</figcaption>` : ''}
+        </figure>
+        ` : ''}
 
         ${productsHtml}
         ${internalLinksHtml}

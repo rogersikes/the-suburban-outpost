@@ -68,10 +68,18 @@ export default function App() {
   const [showAnalyticsModal, setShowAnalyticsModal] = useState<boolean>(false);
   const [showRebateModal, setShowRebateModal] = useState<boolean>(false);
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() => {
-    return typeof window !== 'undefined' && !!sessionStorage.getItem('outpost_admin_token');
+    try {
+      return typeof window !== 'undefined' && !!sessionStorage.getItem('outpost_admin_token');
+    } catch {
+      return false;
+    }
   });
   const [adminUser, setAdminUser] = useState<string>(() => {
-    return (typeof window !== 'undefined' && sessionStorage.getItem('outpost_admin_user')) || 'admin';
+    try {
+      return (typeof window !== 'undefined' && sessionStorage.getItem('outpost_admin_user')) || 'admin';
+    } catch {
+      return 'admin';
+    }
   });
 
   const [articles, setArticles] = useState<Article[]>(() => getInitialArticles(preloadedArticle));

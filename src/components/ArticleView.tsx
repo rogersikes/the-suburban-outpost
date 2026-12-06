@@ -1,19 +1,16 @@
 import React, { useState } from 'react';
-import { 
-  ArrowLeft, 
-  Clock, 
-  Calendar, 
-  Bookmark, 
-  CheckCircle, 
-  ChevronRight, 
-  ShieldCheck, 
-  HelpCircle, 
-  Code, 
-  Layers, 
+import {
+  ArrowLeft,
+  Bookmark,
+  CheckCircle,
+  ChevronRight,
+  ShieldCheck,
+  HelpCircle,
+  Code,
+  Layers,
   ChevronDown,
   Type,
   Share2,
-  Link2,
   AlertTriangle,
   Terminal
 } from 'lucide-react';
@@ -71,15 +68,27 @@ function renderFormattedInline(text: string): React.ReactNode[] {
 }
 
 interface ParsedBlock {
-  type: 'h2' | 'h3' | 'h4' | 'hr' | 'code' | 'callout-trap' | 'callout-solution' | 'ul' | 'ol' | 'blockquote' | 'p';
+  type: 'h2' | 'h3' | 'h4' | 'hr' | 'code' | 'callout-trap' | 'callout-solution' | 'ul' | 'ol' | 'blockquote' | 'table' | 'p';
   content?: string;
   items?: string[];
   language?: string;
+  headers?: string[];
+  rows?: string[][];
+}
+
+function splitTableCells(row: string): string[] {
+  return row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+}
+
+function isTableSeparator(line: string): boolean {
+  const t = line.trim();
+  if (!t.includes('|') || !t.includes('-')) return false;
+  return /^\|?(\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?$/.test(t);
 }
 
 function parseMarkdownBlocks(markdown: string): ParsedBlock[] {
   const blocks: ParsedBlock[] = [];
-  const lines = markdown.split(/\r?\n/);
+  const lines = (markdown || '').split(/\r?\n/);
   let i = 0;
 
   while (i < lines.length) {
@@ -128,7 +137,22 @@ function parseMarkdownBlocks(markdown: string): ParsedBlock[] {
       continue;
     }
 
-    // 6. Direct Trap Callout: "**The Trap:**" or "* **The Trap:**"
+    // 6. GFM Markdown Table
+    if (trimmed.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      const headers = splitTableCells(trimmed);
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].trim().includes('|') && !lines[i].trim().startsWith('#')) {
+        const rowTrimmed = lines[i].trim();
+        if (!rowTrimmed) break;
+        rows.push(splitTableCells(rowTrimmed));
+        i++;
+      }
+      blocks.push({ type: 'table', headers, rows });
+      continue;
+    }
+
+    // 7. Direct Trap Callout: "**The Trap:**" or "* **The Trap:**"
     const trapMatch = trimmed.match(/^(\*|-)?\s*\*\*The Trap:\*\*\s*(.*)$/i);
     if (trapMatch) {
       blocks.push({ type: 'callout-trap', content: trapMatch[2] });
@@ -136,7 +160,7 @@ function parseMarkdownBlocks(markdown: string): ParsedBlock[] {
       continue;
     }
 
-    // 7. Direct Solution Callout: "**The Legal Defense:**" or "**The Solution:**"
+    // 8. Direct Solution Callout: "**The Legal Defense:**" or "**The Solution:**"
     const solutionMatch = trimmed.match(/^(\*|-)?\s*\*\*(The Legal Defense|The Solution):\*\*\s*(.*)$/i);
     if (solutionMatch) {
       blocks.push({ type: 'callout-solution', content: solutionMatch[3] });
@@ -144,7 +168,7 @@ function parseMarkdownBlocks(markdown: string): ParsedBlock[] {
       continue;
     }
 
-    // 8. Blockquote: >
+    // 9. Blockquote: >
     if (trimmed.startsWith('>')) {
       const quoteLines: string[] = [trimmed.replace(/^>\s*/, '')];
       i++;
@@ -156,7 +180,7 @@ function parseMarkdownBlocks(markdown: string): ParsedBlock[] {
       continue;
     }
 
-    // 9. Numbered Ordered list: 1. , 2.
+    // 10. Numbered Ordered list: 1. , 2.
     if (/^\d+\.\s+/.test(trimmed)) {
       const items: string[] = [];
       while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
@@ -167,15 +191,14 @@ function parseMarkdownBlocks(markdown: string): ParsedBlock[] {
       continue;
     }
 
-    // 10. Bulleted Unordered list: * or -
+    // 11. Bulleted Unordered list: * or -
     if (/^(\*|-)\s+/.test(trimmed)) {
       const items: string[] = [];
       while (i < lines.length && /^(\*|-)\s+/.test(lines[i].trim())) {
         const itemLine = lines[i].trim();
-        // Check if individual list item is actually a trap or solution card
         const itemTrap = itemLine.match(/^(\*|-)\s*\*\*The Trap:\*\*\s*(.*)$/i);
         const itemSol = itemLine.match(/^(\*|-)\s*\*\*(The Legal Defense|The Solution):\*\*\s*(.*)$/i);
-        
+
         if (itemTrap) {
           if (items.length > 0) {
             blocks.push({ type: 'ul', items: [...items] });
@@ -204,13 +227,13 @@ function parseMarkdownBlocks(markdown: string): ParsedBlock[] {
       continue;
     }
 
-    // 11. Empty lines
+    // 12. Empty lines
     if (!trimmed) {
       i++;
       continue;
     }
 
-    // 12. Standard Paragraph: group consecutive text lines
+    // 13. Standard Paragraph: group consecutive text lines
     const pLines: string[] = [trimmed];
     i++;
     while (
@@ -221,6 +244,7 @@ function parseMarkdownBlocks(markdown: string): ParsedBlock[] {
       !lines[i].trim().startsWith('---') &&
       !lines[i].trim().startsWith('***') &&
       !lines[i].trim().startsWith('>') &&
+      !(lines[i].trim().includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) &&
       !/^(\*|-)\s+/.test(lines[i].trim()) &&
       !/^\d+\.\s+/.test(lines[i].trim())
     ) {
@@ -271,7 +295,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
     diagramType = 'stove';
   }
 
-  // Generate Google Schema JSON-LD for rich snippets
+  // Generate Google Schema JSON-LD for rich snippets inspector (matches SSR schema)
   const jsonLdSchema = {
     "@context": "https://schema.org",
     "@type": "Article",
@@ -290,12 +314,12 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
       "name": "The Suburban Outpost",
       "logo": {
         "@type": "ImageObject",
-        "url": "https://thesuburbanoutpost.com/logo.png"
+        "url": "https://thesuburbanoutpost.com/logo-512.png"
       }
     },
     "mainEntityOfPage": {
       "@type": "WebPage",
-      "@id": `https://thesuburbanoutpost.com/article/${article.slug}`
+      "@id": `https://thesuburbanoutpost.com/articles/${article.slug}`
     }
   };
 
@@ -313,39 +337,200 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
   } : null;
 
   // Font size styling classes
-  const bodyTextClass = fontSize === 'xlarge' 
-    ? 'text-lg sm:text-2xl leading-relaxed sm:leading-10' 
-    : fontSize === 'large' 
-      ? 'text-base sm:text-xl leading-relaxed sm:leading-9' 
-      : 'text-sm sm:text-lg leading-relaxed sm:leading-8';
+  const bodyTextClass = fontSize === 'xlarge'
+    ? 'text-lg sm:text-2xl leading-relaxed sm:leading-10'
+    : fontSize === 'large'
+      ? 'text-base sm:text-xl leading-relaxed sm:leading-9'
+      : 'text-[15px] sm:text-lg leading-relaxed sm:leading-8';
+
+  // Split markdown blocks so the opening section appears immediately under the headline,
+  // followed by the featured image, summary verdict, and interactive technical schematic.
+  const parsedBlocks = parseMarkdownBlocks(article.contentMarkdown);
+  let splitIndex = -1;
+  let h2Count = 0;
+  for (let i = 0; i < parsedBlocks.length; i++) {
+    if (parsedBlocks[i].type === 'h2') {
+      h2Count++;
+      if (h2Count === 2) {
+        splitIndex = i;
+        break;
+      }
+    }
+  }
+  if (splitIndex === -1) {
+    splitIndex = Math.min(3, parsedBlocks.length);
+  }
+  const introBlocks = parsedBlocks.slice(0, splitIndex);
+  const remainingBlocks = parsedBlocks.slice(splitIndex);
+
+  const renderBlock = (block: ParsedBlock, idx: number) => {
+    switch (block.type) {
+      case 'h2':
+        return (
+          <h2
+            key={idx}
+            className="font-serif text-xl sm:text-3xl font-extrabold text-amber-100 pt-6 sm:pt-9 pb-2.5 border-b border-stone-800 tracking-tight leading-snug first:pt-0"
+          >
+            {renderFormattedInline(block.content || '')}
+          </h2>
+        );
+      case 'h3':
+        return (
+          <h3
+            key={idx}
+            className="font-serif text-lg sm:text-2xl font-bold text-stone-100 pt-5 sm:pt-6 pb-1 tracking-tight leading-snug"
+          >
+            {renderFormattedInline(block.content || '')}
+          </h3>
+        );
+      case 'h4':
+        return (
+          <h4
+            key={idx}
+            className="font-sans text-xs sm:text-sm font-bold text-amber-400 pt-4 pb-1 uppercase tracking-wider font-mono"
+          >
+            {renderFormattedInline(block.content || '')}
+          </h4>
+        );
+      case 'hr':
+        return <hr key={idx} className="my-7 sm:my-9 border-stone-800" />;
+      case 'table':
+        return (
+          <div key={idx} className="overflow-x-auto my-6 rounded-xl border border-stone-800 bg-stone-900/40">
+            <table className="w-full text-left border-collapse text-xs sm:text-sm font-sans tabular-nums">
+              {block.headers && block.headers.length > 0 && (
+                <thead>
+                  <tr className="bg-stone-900 border-b border-stone-700 text-amber-300 font-semibold">
+                    {block.headers.map((h, hIdx) => (
+                      <th key={hIdx} className="px-3.5 py-2.5 whitespace-nowrap">
+                        {renderFormattedInline(h)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+              )}
+              <tbody className="divide-y divide-stone-800/80">
+                {block.rows?.map((row, rIdx) => (
+                  <tr key={rIdx} className="hover:bg-stone-900/60 transition-colors">
+                    {row.map((cell, cIdx) => (
+                      <td key={cIdx} className="px-3.5 py-2.5 text-stone-200 align-top">
+                        {renderFormattedInline(cell)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      case 'code':
+        return (
+          <div key={idx} className="my-6 rounded-xl bg-stone-900/90 border border-stone-800 p-4 sm:p-5">
+            <div className="flex items-center justify-between text-xs font-mono text-stone-400 pb-2 mb-3 border-b border-stone-800">
+              <div className="flex items-center space-x-2 text-amber-400">
+                <Terminal className="w-3.5 h-3.5" />
+                <span className="font-semibold tracking-wide">System Schematic</span>
+              </div>
+              <span className="text-[11px] text-stone-500 font-mono">Reference Diagram</span>
+            </div>
+            <pre className="font-mono text-xs sm:text-sm text-amber-200/95 leading-relaxed overflow-x-auto whitespace-pre">
+              <code>{block.content}</code>
+            </pre>
+          </div>
+        );
+      case 'callout-trap':
+        return (
+          <div key={idx} className="my-4 p-4 sm:p-5 rounded-xl bg-red-950/20 border border-red-900/50">
+            <div className="flex items-center space-x-2 text-red-400 font-mono text-xs sm:text-sm font-bold tracking-wide mb-1.5">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
+              <span>The Municipal Trap</span>
+            </div>
+            <div className="text-stone-200 text-sm sm:text-base leading-relaxed">
+              {renderFormattedInline(block.content || '')}
+            </div>
+          </div>
+        );
+      case 'callout-solution':
+        return (
+          <div key={idx} className="my-4 p-4 sm:p-5 rounded-xl bg-emerald-950/20 border border-emerald-900/50">
+            <div className="flex items-center space-x-2 text-emerald-400 font-mono text-xs sm:text-sm font-bold tracking-wide mb-1.5">
+              <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-400" />
+              <span>The Legal Defense &amp; Field Solution</span>
+            </div>
+            <div className="text-stone-200 text-sm sm:text-base leading-relaxed">
+              {renderFormattedInline(block.content || '')}
+            </div>
+          </div>
+        );
+      case 'blockquote':
+        return (
+          <blockquote key={idx} className="my-6 py-4 px-5 border-y border-stone-800 bg-stone-900/30 text-stone-200 font-serif italic text-base sm:text-lg leading-relaxed">
+            {renderFormattedInline(block.content || '')}
+          </blockquote>
+        );
+      case 'ol':
+        return (
+          <ol key={idx} className="my-5 space-y-3">
+            {block.items?.map((item, i) => (
+              <li key={i} className="flex items-start space-x-3 p-3.5 rounded-xl bg-stone-900/50 border border-stone-800/80">
+                <span className="w-6 h-6 rounded-lg bg-amber-950/80 border border-amber-800 text-amber-400 font-mono text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                  {i + 1}
+                </span>
+                <div className={`text-stone-200 flex-1 leading-relaxed ${bodyTextClass}`}>
+                  {renderFormattedInline(item)}
+                </div>
+              </li>
+            ))}
+          </ol>
+        );
+      case 'ul':
+        return (
+          <ul key={idx} className="my-4 space-y-2.5 pl-1">
+            {block.items?.map((item, i) => (
+              <li key={i} className={`flex items-start space-x-3 ${bodyTextClass}`}>
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mt-2.5 shrink-0" />
+                <span className="text-stone-200 flex-1 leading-relaxed">
+                  {renderFormattedInline(item)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        );
+      case 'p':
+      default:
+        return (
+          <p key={idx} className={`${bodyTextClass} text-stone-200 leading-relaxed font-sans mb-3 sm:mb-4`}>
+            {renderFormattedInline(block.content || '')}
+          </p>
+        );
+    }
+  };
 
   return (
     <article className="min-h-screen bg-stone-950 text-stone-200 pb-16 sm:pb-24">
-      {/* Article Sticky Reading Navigation Bar */}
-      <div className="bg-stone-900/95 border-b border-stone-800 px-3 sm:px-4 py-2 sm:py-3 sticky top-0 z-40 backdrop-blur-md">
-        <div className="max-w-4xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
+      {/* Main Content Container — Compact Top Layout so Article Body Starts Above the Fold */}
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-3 sm:pt-6">
+        {/* Compact Non-Sticky Utility & Breadcrumb Row */}
+        <div className="flex items-center justify-between gap-2 pb-3 mb-3 sm:mb-4 border-b border-stone-800/80">
           <button
             onClick={onBack}
-            className="flex items-center space-x-1.5 sm:space-x-2 text-stone-300 hover:text-amber-400 transition-colors font-medium group text-xs sm:text-sm shrink-0"
+            className="flex items-center space-x-1.5 text-stone-400 hover:text-amber-400 transition-colors font-medium group text-xs sm:text-sm whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-            <span className="hidden sm:inline">Back to All Outpost Dispatches</span>
-            <span className="sm:hidden inline">Back</span>
+            <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
+            <span>All Dispatches</span>
           </button>
 
-          {/* Reader Accessibility Controls: Font Size Switcher & Bookmark */}
-          <div className="flex items-center space-x-1.5 sm:space-x-3">
-            {/* Font Size Adjuster */}
-            <div className="flex items-center bg-stone-950 rounded-lg sm:rounded-xl p-0.5 sm:p-1 border border-stone-800 text-[11px] sm:text-xs font-mono">
+          {/* Compact Reader Controls */}
+          <div className="flex items-center space-x-1.5 sm:space-x-2">
+            <div className="flex items-center bg-stone-900 rounded-lg p-0.5 border border-stone-800 text-[11px] font-mono">
               <span className="px-1.5 text-stone-400 hidden sm:flex items-center space-x-1">
-                <Type className="w-3.5 h-3.5 text-stone-400" />
-                <span>Text:</span>
+                <Type className="w-3 h-3 text-stone-400" />
               </span>
               <button
                 onClick={() => setFontSize('normal')}
-                className={`px-2 py-0.5 sm:py-1 rounded sm:rounded-lg transition-colors ${
-                  fontSize === 'normal' 
-                    ? 'bg-amber-600 text-stone-950 font-bold' 
+                className={`px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                  fontSize === 'normal'
+                    ? 'bg-amber-600 text-stone-950 font-bold'
                     : 'text-stone-400 hover:text-stone-200'
                 }`}
                 title="Standard Text Size"
@@ -354,9 +539,9 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
               </button>
               <button
                 onClick={() => setFontSize('large')}
-                className={`px-2 py-0.5 sm:py-1 rounded sm:rounded-lg transition-colors ${
-                  fontSize === 'large' 
-                    ? 'bg-amber-600 text-stone-950 font-bold' 
+                className={`px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                  fontSize === 'large'
+                    ? 'bg-amber-600 text-stone-950 font-bold'
                     : 'text-stone-400 hover:text-stone-200'
                 }`}
                 title="Large Text Size"
@@ -365,9 +550,9 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
               </button>
               <button
                 onClick={() => setFontSize('xlarge')}
-                className={`px-2 py-0.5 sm:py-1 rounded sm:rounded-lg transition-colors font-bold ${
-                  fontSize === 'xlarge' 
-                    ? 'bg-amber-600 text-stone-950 font-bold' 
+                className={`px-2 py-0.5 rounded transition-colors font-bold cursor-pointer ${
+                  fontSize === 'xlarge'
+                    ? 'bg-amber-600 text-stone-950 font-bold'
                     : 'text-stone-400 hover:text-stone-200'
                 }`}
                 title="Extra Large Text Size"
@@ -378,14 +563,13 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
 
             <button
               onClick={() => setShowSchema(!showSchema)}
-              className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 font-mono text-xs hidden sm:flex items-center space-x-1.5 border border-stone-700"
+              className="px-2 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-300 font-mono text-xs hidden sm:flex items-center space-x-1 border border-stone-800 cursor-pointer"
               title="View Google Rich Snippet JSON-LD"
             >
               <Code className="w-3.5 h-3.5 text-amber-400" />
-              <span>{showSchema ? "Hide" : "Schema"}</span>
+              <span>{showSchema ? 'Hide' : 'Schema'}</span>
             </button>
 
-            {/* Share / Distinct URL Copy */}
             <button
               onClick={() => {
                 const url = window.location.origin + `/articles/${article.slug}`;
@@ -393,280 +577,136 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
                 setCopied(true);
                 setTimeout(() => setCopied(false), 2500);
               }}
-              className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 font-mono text-xs flex items-center space-x-1.5 border border-stone-700 transition-colors"
-              title="Copy Distinct Article URL"
+              className="px-2 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-300 font-mono text-xs flex items-center space-x-1 border border-stone-800 transition-colors cursor-pointer"
+              title="Copy Article URL"
             >
               {copied ? (
                 <>
                   <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="text-emerald-400 font-semibold">URL Copied!</span>
+                  <span className="text-emerald-400 font-semibold">Copied</span>
                 </>
               ) : (
                 <>
                   <Share2 className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="hidden sm:inline">Share URL</span>
+                  <span className="hidden sm:inline">Share</span>
                 </>
               )}
             </button>
 
             <button
               onClick={() => setSaved(!saved)}
-              className={`p-1.5 sm:p-2 rounded-lg sm:rounded-xl border transition-colors ${
-                saved 
-                  ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' 
-                  : 'bg-stone-800 hover:bg-stone-700 text-stone-300 border-stone-700'
+              className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                saved
+                  ? 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                  : 'bg-stone-900 hover:bg-stone-800 text-stone-300 border-stone-800'
               }`}
-              title="Bookmark Outpost Guide"
+              title="Bookmark Guide"
+              aria-label="Bookmark Guide"
             >
-              <Bookmark className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${saved ? 'fill-amber-400' : ''}`} />
+              <Bookmark className={`w-3.5 h-3.5 ${saved ? 'fill-amber-400' : ''}`} />
             </button>
           </div>
         </div>
-      </div>
 
-      {/* Schema.org Structured Data Inspector (Dropdown) */}
-      {showSchema && (
-        <div className="bg-stone-900 border-b border-stone-800 px-3 sm:px-4 py-3 sm:py-4 text-xs font-mono">
-          <div className="max-w-4xl mx-auto">
+        {/* Schema.org Structured Data Inspector (Collapsible) */}
+        {showSchema && (
+          <div className="mb-4 p-3.5 rounded-xl bg-stone-900 border border-stone-800 text-xs font-mono">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-amber-400 font-semibold text-xs sm:text-sm">
-                Google Rich Snippet Structured Data (Article + FAQPage JSON-LD)
+              <span className="text-amber-400 font-semibold">
+                Structured Data (Article + FAQPage JSON-LD)
               </span>
-              <span className="text-emerald-400 text-xs">Valid Schema.org 100%</span>
+              <span className="text-emerald-400">Schema.org</span>
             </div>
-            <pre className="p-3 sm:p-4 bg-stone-950 rounded-xl border border-stone-800 overflow-x-auto text-[11px] sm:text-xs text-stone-300 max-h-60 scrollbar-thin">
+            <pre className="p-3 bg-stone-950 rounded-lg border border-stone-800 overflow-x-auto text-[11px] text-stone-300 max-h-56 scrollbar-thin">
               {JSON.stringify([jsonLdSchema, faqSchema], null, 2)}
             </pre>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Main Content Container */}
-      <div className="max-w-4xl mx-auto px-3.5 sm:px-6 pt-5 sm:pt-8">
-        {/* Category Pill and Target Intent */}
-        <div className="flex flex-wrap items-center gap-2 mb-3 sm:mb-4">
-          <span className="px-2.5 sm:px-3.5 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-mono font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30">
-            {article.category}
-          </span>
-          <span className="text-stone-600 hidden sm:inline">•</span>
-          <span className="text-xs sm:text-sm font-mono text-stone-400 truncate">
-            Field Target: <strong className="text-stone-200">"{article.primaryKeyword}"</strong>
-          </span>
-        </div>
+        {/* Editorial Header — Clean Unboxed Metadata, Balanced Headline, Compact Byline */}
+        <header className="pb-4 sm:pb-5 mb-5 sm:mb-7 border-b border-stone-800">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-stone-400 mb-2">
+            <span className="text-amber-400 font-semibold">{article.category}</span>
+            <span aria-hidden="true" className="text-stone-600">&middot;</span>
+            <span className="tabular-nums">{article.readingTime}</span>
+            <span aria-hidden="true" className="text-stone-600">&middot;</span>
+            <span className="tabular-nums">Updated {article.updatedAt || article.publishedAt}</span>
+          </div>
 
-        {/* Title and Subtitle with Large, Bold Editorial Typography */}
-        <h1 className="font-serif text-2xl sm:text-4xl md:text-5xl font-extrabold text-stone-100 tracking-tight leading-snug sm:leading-[1.18]">
-          {article.title}
-        </h1>
-        <p className="mt-3 sm:mt-5 text-base sm:text-xl md:text-2xl text-stone-300 font-sans leading-relaxed">
-          {article.subtitle}
-        </p>
+          <h1 className="font-serif text-2xl sm:text-4xl md:text-[2.65rem] font-extrabold text-stone-100 tracking-tight leading-tight [text-wrap:balance]">
+            {article.title}
+          </h1>
 
-        {/* Author & Meta Bar */}
-        <div className="mt-5 sm:mt-8 pt-4 sm:pt-6 border-t border-stone-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-          <div className="flex items-center space-x-3">
-            <img
-              src={authorAvatar}
-              alt={authorName}
-              className="w-10 h-10 sm:w-12 sm:h-12 rounded-full object-cover border-2 border-amber-500/40 shrink-0 bg-stone-950 p-0.5"
-            />
-            <div>
-              <div className="flex items-center space-x-2">
-                <span className="font-bold text-stone-100 text-sm sm:text-base">{authorName}</span>
-                {authorCredentials && (
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-stone-800 text-amber-400 border border-stone-700">
-                    {authorCredentials}
-                  </span>
-                )}
+          {article.subtitle && (
+            <p className="mt-2 sm:mt-3 text-sm sm:text-lg text-stone-300 font-sans leading-snug sm:leading-relaxed max-w-3xl">
+              {article.subtitle}
+            </p>
+          )}
+
+          {/* Compact Single-Row Author Byline & Subtle Inline Affiliate Disclosure */}
+          <div className="mt-3.5 sm:mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-stone-400">
+            <div className="flex items-center space-x-2.5">
+              <img
+                src={authorAvatar}
+                alt={authorName}
+                className="w-8 h-8 rounded-full object-cover border border-amber-500/40 shrink-0 bg-stone-900"
+              />
+              <div className="leading-tight">
+                <span className="font-semibold text-stone-100">{authorName}</span>
+                <span className="text-stone-500 mx-1.5">&middot;</span>
+                <span>{authorRole}</span>
               </div>
-              <div className="text-xs text-stone-400">{authorRole}</div>
             </div>
+            <p className="text-[11px] text-stone-500 font-sans">
+              Reader-supported: as an Amazon Associate, we earn from qualifying purchases.
+            </p>
           </div>
+        </header>
 
-          <div className="flex items-center space-x-4 text-xs sm:text-sm font-mono text-stone-400">
-            <span className="flex items-center space-x-1">
-              <Calendar className="w-3.5 h-3.5 text-stone-500" />
-              <span>Published: {article.publishedAt}</span>
-            </span>
-            <span className="flex items-center space-x-1">
-              <Clock className="w-3.5 h-3.5 text-stone-500" />
-              <span>{article.readingTime}</span>
-            </span>
-          </div>
+        {/* Opening Article Content — Immediately Visible Above the Fold */}
+        <div className="space-y-4 sm:space-y-5 text-stone-200 max-w-3xl">
+          {introBlocks.map((block, idx) => renderBlock(block, idx))}
         </div>
 
-        {/* FTC & Amazon Affiliate Disclosure Notice */}
-        <div className="mt-5 sm:mt-6 p-3.5 sm:p-4 rounded-xl bg-stone-900 border border-stone-800 text-xs sm:text-sm text-stone-300 flex items-start space-x-2.5 sm:space-x-3">
-          <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 text-amber-500 shrink-0 mt-0.5" />
-          <p className="leading-relaxed">
-            <strong className="text-stone-100">Editorial & Affiliate Policy:</strong> The Suburban Outpost is reader-supported. As an Amazon Associate, we earn from qualifying purchases through affiliate links in this dispatch.
-          </p>
+        {/* Visual Break: Featured Field Image, Concise Verdict Summary & Interactive Schematic */}
+        <div className="my-7 sm:my-10 space-y-6">
+          {article.featuredImage && (
+            <figure className="rounded-2xl overflow-hidden border border-stone-800 bg-stone-950">
+              <SmartImage
+                src={article.featuredImage}
+                alt={article.title}
+                category={article.category}
+                className="w-full h-52 sm:h-72 md:h-[380px] object-cover"
+              />
+              {article.imageCaption && (
+                <figcaption className="bg-stone-900/90 px-4 py-2.5 border-t border-stone-800 text-xs text-stone-400 font-serif italic">
+                  {article.imageCaption}
+                </figcaption>
+              )}
+            </figure>
+          )}
+
+          {article.summary && (
+            <aside className="p-4 sm:p-6 rounded-xl bg-stone-900/70 border border-stone-800">
+              <div className="flex items-center space-x-2 text-amber-400 font-mono text-xs font-bold tracking-wide mb-2">
+                <CheckCircle className="w-4 h-4 shrink-0" />
+                <span>Field Dispatch Summary &amp; Verdict</span>
+              </div>
+              <p className="text-sm sm:text-base text-stone-200 leading-relaxed font-sans">
+                {article.summary}
+              </p>
+            </aside>
+          )}
+
+          <TechnicalDiagram type={diagramType} title={`Technical Schematic: ${article.title.split(':')[0]}`} />
         </div>
 
-        {/* Executive Summary / Key Takeaways Box */}
-        <div className="my-6 sm:my-8 p-4 sm:p-7 rounded-xl sm:rounded-2xl bg-gradient-to-br from-amber-950/30 to-stone-900 border border-amber-800/40 shadow-xl">
-          <div className="flex items-center space-x-2 text-amber-400 font-mono text-xs sm:text-sm uppercase font-bold tracking-wider mb-2.5 sm:mb-3">
-            <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-            <span>Field Dispatch Summary & Verdict</span>
+        {/* Remaining Article Body Content */}
+        {remainingBlocks.length > 0 && (
+          <div className="space-y-4 sm:space-y-5 text-stone-200 max-w-3xl">
+            {remainingBlocks.map((block, idx) => renderBlock(block, idx + splitIndex))}
           </div>
-          <p className="text-sm sm:text-lg text-stone-200 leading-relaxed font-sans">
-            {article.summary}
-          </p>
-
-          {/* Urban & Fringe Feasibility Indicators */}
-          <div className="mt-4 sm:mt-5 pt-3 sm:pt-4 border-t border-amber-900/30 grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 text-xs font-mono">
-            <div className="bg-stone-950/80 p-2.5 sm:p-3 rounded-lg sm:rounded-xl border border-stone-800">
-              <span className="text-stone-400 block text-[10px]">NOISE PROFILE</span>
-              <span className="text-emerald-400 font-bold text-xs sm:text-sm">&lt; 35 dBA Silent</span>
-            </div>
-            <div className="bg-stone-950/80 p-2.5 sm:p-3 rounded-lg sm:rounded-xl border border-stone-800">
-              <span className="text-stone-400 block text-[10px]">HOA RESTRICTION</span>
-              <span className="text-amber-400 font-bold text-xs sm:text-sm">Sub-Fence Stealth</span>
-            </div>
-            <div className="bg-stone-950/80 p-2.5 sm:p-3 rounded-lg sm:rounded-xl border border-stone-800">
-              <span className="text-stone-400 block text-[10px]">ZONING CODE</span>
-              <span className="text-sky-400 font-bold text-xs sm:text-sm">NEC 702 Ready</span>
-            </div>
-            <div className="bg-stone-950/80 p-2.5 sm:p-3 rounded-lg sm:rounded-xl border border-stone-800">
-              <span className="text-stone-400 block text-[10px]">ODOR / SMOKE</span>
-              <span className="text-purple-400 font-bold text-xs sm:text-sm">Zero Neighbor Alert</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Featured Image with Technical Caption */}
-        <div className="my-6 sm:my-8 rounded-2xl sm:rounded-3xl overflow-hidden border border-stone-800 shadow-2xl bg-stone-950">
-          <SmartImage
-            src={article.featuredImage}
-            alt={article.title}
-            category={article.category}
-            className="w-full h-52 sm:h-80 md:h-[420px] object-cover"
-          />
-          <div className="bg-stone-900 px-3.5 sm:px-5 py-2.5 sm:py-3 border-t border-stone-800 flex items-center justify-between text-xs sm:text-sm text-stone-300 font-mono">
-            <span className="truncate mr-2">{article.imageCaption}</span>
-            <span className="text-stone-400 hidden sm:inline shrink-0">Field Benchmark</span>
-          </div>
-        </div>
-
-        {/* Interactive Schematic Diagram */}
-        <TechnicalDiagram type={diagramType} title={`TECHNICAL SCHEMATIC: ${article.title.split(':')[0]} Setup`} />
-
-        {/* Article Body Content */}
-        <div className="mt-8 sm:mt-12 space-y-4 sm:space-y-6 text-stone-200">
-          {parseMarkdownBlocks(article.contentMarkdown).map((block, idx) => {
-            switch (block.type) {
-              case 'h2':
-                return (
-                  <h2 
-                    key={idx} 
-                    className="font-serif text-xl sm:text-3xl lg:text-4xl font-extrabold text-amber-100 pt-8 sm:pt-10 pb-3 border-b border-stone-800 tracking-tight leading-snug"
-                  >
-                    {renderFormattedInline(block.content || '')}
-                  </h2>
-                );
-              case 'h3':
-                return (
-                  <h3 
-                    key={idx} 
-                    className="font-serif text-lg sm:text-2xl font-bold text-stone-100 pt-6 sm:pt-7 pb-1 tracking-tight leading-snug"
-                  >
-                    {renderFormattedInline(block.content || '')}
-                  </h3>
-                );
-              case 'h4':
-                return (
-                  <h4 
-                    key={idx} 
-                    className="font-sans text-xs sm:text-sm font-bold text-amber-400 pt-4 pb-1 uppercase tracking-wider font-mono"
-                  >
-                    {renderFormattedInline(block.content || '')}
-                  </h4>
-                );
-              case 'hr':
-                return <hr key={idx} className="my-8 sm:my-10 border-stone-800" />;
-              case 'code':
-                return (
-                  <div key={idx} className="my-6 rounded-2xl bg-stone-900/90 border border-stone-800 p-4 sm:p-5 shadow-xl">
-                    <div className="flex items-center justify-between text-xs font-mono text-stone-400 pb-2 mb-3 border-b border-stone-800">
-                      <div className="flex items-center space-x-2 text-amber-400">
-                        <Terminal className="w-3.5 h-3.5" />
-                        <span className="font-semibold uppercase tracking-wider">System Schematic & Blueprint</span>
-                      </div>
-                      <span className="text-[10px] text-stone-500 font-mono">ASCII Architecture</span>
-                    </div>
-                    <pre className="font-mono text-xs sm:text-sm text-amber-200/95 leading-relaxed overflow-x-auto whitespace-pre">
-                      <code>{block.content}</code>
-                    </pre>
-                  </div>
-                );
-              case 'callout-trap':
-                return (
-                  <div key={idx} className="my-3 sm:my-4 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-red-950/40 via-stone-900 to-stone-900 border border-red-900/50 shadow-md">
-                    <div className="flex items-center space-x-2 text-red-400 font-mono text-xs sm:text-sm font-bold uppercase tracking-wider mb-2">
-                      <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
-                      <span>The Municipal Trap</span>
-                    </div>
-                    <div className="text-stone-200 text-sm sm:text-base leading-relaxed pl-1">
-                      {renderFormattedInline(block.content || '')}
-                    </div>
-                  </div>
-                );
-              case 'callout-solution':
-                return (
-                  <div key={idx} className="my-3 sm:my-4 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-950/40 via-stone-900 to-stone-900 border border-emerald-900/50 shadow-md">
-                    <div className="flex items-center space-x-2 text-emerald-400 font-mono text-xs sm:text-sm font-bold uppercase tracking-wider mb-2">
-                      <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-400" />
-                      <span>The Legal Defense & Field Solution</span>
-                    </div>
-                    <div className="text-stone-200 text-sm sm:text-base leading-relaxed pl-1">
-                      {renderFormattedInline(block.content || '')}
-                    </div>
-                  </div>
-                );
-              case 'blockquote':
-                return (
-                  <blockquote key={idx} className="my-5 border-l-4 border-amber-500 bg-stone-900/60 p-4 sm:p-5 rounded-r-2xl text-stone-300 italic text-sm sm:text-base leading-relaxed">
-                    {renderFormattedInline(block.content || '')}
-                  </blockquote>
-                );
-              case 'ol':
-                return (
-                  <ol key={idx} className="my-5 sm:my-6 space-y-3 sm:space-y-3.5">
-                    {block.items?.map((item, i) => (
-                      <li key={i} className="flex items-start space-x-3 sm:space-x-3.5 p-3.5 sm:p-4 rounded-xl sm:rounded-2xl bg-stone-900/50 border border-stone-850">
-                        <span className="w-6 h-6 rounded-lg bg-amber-950/80 border border-amber-800 text-amber-400 font-mono text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
-                          {i + 1}
-                        </span>
-                        <div className={`text-stone-200 flex-1 leading-relaxed ${bodyTextClass}`}>
-                          {renderFormattedInline(item)}
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                );
-              case 'ul':
-                return (
-                  <ul key={idx} className="my-4 sm:my-5 space-y-2.5 sm:space-y-3 pl-1">
-                    {block.items?.map((item, i) => (
-                      <li key={i} className={`flex items-start space-x-3 ${bodyTextClass}`}>
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mt-2.5 shrink-0" />
-                        <span className="text-stone-200 flex-1 leading-relaxed">
-                          {renderFormattedInline(item)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                );
-              case 'p':
-              default:
-                return (
-                  <p key={idx} className={`${bodyTextClass} text-stone-200 leading-relaxed font-sans mb-3 sm:mb-4`}>
-                    {renderFormattedInline(block.content || '')}
-                  </p>
-                );
-            }
-          })}
-        </div>
+        )}
 
         {/* Amazon Affiliate Recommended Products Section */}
         {article.affiliateProducts && article.affiliateProducts.length > 0 && (

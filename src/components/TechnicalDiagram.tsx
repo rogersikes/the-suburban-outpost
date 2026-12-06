@@ -396,11 +396,8 @@ export const TechnicalDiagram: React.FC<TechnicalDiagramProps> = ({
         </div>
 
         <div className="flex items-center space-x-2">
-          <span className="text-[10px] font-mono px-2.5 py-1 rounded-lg bg-stone-900 text-stone-300 border border-stone-800 font-semibold">
+          <span className="text-[11px] font-mono text-stone-400">
             {currentStandard}
-          </span>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 font-bold hidden sm:inline-block">
-            AI Blueprint Active
           </span>
         </div>
       </div>
