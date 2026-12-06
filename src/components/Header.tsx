@@ -11,10 +11,9 @@ import {
   Menu,
   X,
   Cpu,
-  Calculator,
-  ShoppingBag,
-  Download
+  Calculator
 } from 'lucide-react';
+import { REVERSE_CATEGORY_MAP } from '../routing';
 
 interface HeaderProps {
   currentView: 'reader' | 'calculators' | 'console';
@@ -196,14 +195,19 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="text-xs font-mono uppercase tracking-wider text-amber-400 font-semibold mb-3">
             Browse Publication Categories
           </div>
-          <div className="grid grid-cols-1 gap-1.5 mb-5">
+          <nav aria-label="Mobile Category Navigation" className="grid grid-cols-1 gap-1.5 mb-5">
             {categories.map((cat) => {
               const Icon = cat.icon;
               const isSelected = activeCategory === cat.name;
+              const categoryUrl = REVERSE_CATEGORY_MAP[cat.name] || '/';
               return (
-                <button
+                <a
                   key={cat.name}
-                  onClick={() => handleSelectCategory(cat.name)}
+                  href={categoryUrl}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleSelectCategory(cat.name);
+                  }}
                   className={`flex items-center justify-between px-3.5 py-3 rounded-xl text-base font-semibold transition-all ${
                     isSelected
                       ? 'bg-amber-600 text-stone-950 shadow-md font-bold'
@@ -215,10 +219,10 @@ export const Header: React.FC<HeaderProps> = ({
                     <span>{cat.name}</span>
                   </div>
                   {isSelected && <span className="text-xs font-mono uppercase font-bold">Active</span>}
-                </button>
+                </a>
               );
             })}
-          </div>
+          </nav>
 
           <div className="pt-4 border-t border-stone-800/80 space-y-2">
             <button
@@ -249,16 +253,21 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Navigation Categories Row (Swipeable on Mobile) */}
       {currentView !== 'console' && (
-        <div className="border-t border-stone-800/80 bg-stone-950/90">
+        <nav aria-label="Primary Categories" className="border-t border-stone-800/80 bg-stone-950/90">
           <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2 sm:py-2.5 overflow-x-auto scrollbar-none">
             <div className="flex items-center space-x-1.5 sm:space-x-2.5 w-max">
               {categories.map((cat) => {
                 const Icon = cat.icon;
                 const isSelected = currentView === 'reader' && activeCategory === cat.name;
+                const categoryUrl = REVERSE_CATEGORY_MAP[cat.name] || '/';
                 return (
-                  <button
+                  <a
                     key={cat.name}
-                    onClick={() => setActiveCategory(cat.name)}
+                    href={categoryUrl}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setActiveCategory(cat.name);
+                    }}
                     className={`flex items-center space-x-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
                       isSelected
                         ? 'bg-stone-800 text-amber-400 border border-amber-500/40 shadow-sm'
@@ -267,7 +276,7 @@ export const Header: React.FC<HeaderProps> = ({
                   >
                     <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isSelected ? 'text-amber-400' : 'text-stone-400'}`} />
                     <span>{cat.name}</span>
-                  </button>
+                  </a>
                 );
               })}
               <a
@@ -287,7 +296,7 @@ export const Header: React.FC<HeaderProps> = ({
               </a>
             </div>
           </div>
-        </div>
+        </nav>
       )}
 
       {/* Admin Console Active Notice */}

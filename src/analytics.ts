@@ -101,36 +101,28 @@ export function loadGtm(containerId: string) {
   }
 }
 
-// Initialize all tracking tags from server and local storage
+// Initialize tracking tags from SSR-injected config or localStorage (never fetches /api/settings/analytics on public loads)
 export async function initAnalytics(): Promise<AnalyticsConfig> {
-  let config = getStoredAnalyticsConfig();
-  
-  // Try fetching latest server config
-  try {
-    const res = await fetch('/api/settings/analytics');
-    if (res.ok) {
-      const serverConfig = await res.json();
-      if (serverConfig) {
-        config = {
-          ga4MeasurementId: serverConfig.ga4MeasurementId || config.ga4MeasurementId,
-          gtmContainerId: serverConfig.gtmContainerId || config.gtmContainerId,
-          gscVerificationCode: serverConfig.gscVerificationCode || config.gscVerificationCode
-        };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
-      }
-    }
-  } catch (err) {
-    console.warn("Failed to fetch server analytics config, using local cached", err);
-  }
+  const ssrConfig =
+    typeof window !== 'undefined' && (window as any).__ANALYTICS_CONFIG__
+      ? ((window as any).__ANALYTICS_CONFIG__ as Partial<AnalyticsConfig>)
+      : null;
 
-  // Apply to DOM
-  if (config.gscVerificationCode) {
+  const stored = getStoredAnalyticsConfig();
+  const config: AnalyticsConfig = {
+    ga4MeasurementId: ssrConfig?.ga4MeasurementId || stored.ga4MeasurementId || '',
+    gtmContainerId: ssrConfig?.gtmContainerId || stored.gtmContainerId || '',
+    gscVerificationCode: ssrConfig?.gscVerificationCode || stored.gscVerificationCode || ''
+  };
+
+  // Apply to DOM only if not already injected server-side
+  if (config.gscVerificationCode && !document.querySelector('meta[name="google-site-verification"]')) {
     applyGscMeta(config.gscVerificationCode);
   }
-  if (config.ga4MeasurementId) {
+  if (config.ga4MeasurementId && !document.getElementById('ga4-script')) {
     loadGa4(config.ga4MeasurementId);
   }
-  if (config.gtmContainerId) {
+  if (config.gtmContainerId && !document.getElementById('gtm-script')) {
     loadGtm(config.gtmContainerId);
   }
 

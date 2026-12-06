@@ -64,6 +64,18 @@ app.use((req, res, next) => {
   next();
 });
 
+// 301 Trailing-Slash Normalization Middleware (P2.4)
+// Ensures /about/, /calculators/, /category/*/, /articles/*/ redirect permanently to canonical slashless URLs.
+app.use((req, res, next) => {
+  if ((req.method === 'GET' || req.method === 'HEAD') && req.path.length > 1 && req.path.endsWith('/') && !req.path.startsWith('/api/')) {
+    const normalizedPath = req.path.replace(/\/+$/, '') || '/';
+    const queryIndex = req.originalUrl.indexOf('?');
+    const qs = queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : '';
+    return res.redirect(301, `${normalizedPath}${qs}`);
+  }
+  next();
+});
+
 // Search Engine Crawler Exclusion for Admin & Backend Endpoints
 // Injects X-Robots-Tag HTTP header on all administrative, backend, and API requests
 app.use((req, res, next) => {
@@ -1724,9 +1736,22 @@ function cleanAndUniquifyArticleTitle(title: string, slug?: string): string {
   return formatGeneralArticleTitle(title);
 }
 
+// Build concise, natural URL slugs for newly generated articles (never appends repetitive boilerplate suffixes)
+function buildConciseSlug(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/\bdiy residential step by step installation\b/gi, '')
+    .replace(/\bstep by step installation\b/gi, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 72)
+    .replace(/-+$/, '');
+}
+
 // Helper to publish a complete technical guide from a keyword record
 function publishArticleForKeyword(item: any) {
-  const slug = item.keyword.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const slug = buildConciseSlug(item.keyword);
   
   // Check if article already exists for this slug or keyword
   const existing = ARTICLES_STORE.find(a => a.slug === slug || a.primaryKeyword.toLowerCase() === item.keyword.toLowerCase());
@@ -1740,21 +1765,21 @@ function publishArticleForKeyword(item: any) {
     id: `art-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
     slug,
     title: generatedTitle,
-    subtitle: `Field-tested blueprints, noise ratings (<35dB), zoning code workarounds, and verified Amazon gear.`,
+    subtitle: `Code-aware residential blueprints, noise ratings (<35dB), sizing calculations, and tested backup hardware.`,
     category: item.category || "Urban & Fringe",
     publishedAt: today,
     updatedAt: today,
     createdAt: new Date().toISOString(),
     author: {
       name: "Roger Sikes",
-      role: "Founder & Lead Field Editor",
-      avatar: "/roger-sikes-avatar.svg"
+      role: "Founder & Lead Editor",
+      avatar: "/avatars/roger-sikes.svg"
     },
     readingTime: "12 min read",
     primaryKeyword: item.keyword,
     searchIntent: item.intent || "commercial",
     featuredImage: distinctImage,
-    imageCaption: `Suburban testing of ${item.keyword} operating within residential lot setbacks and stealth enclosures.`,
+    imageCaption: `Residential ${item.category || 'off-grid'} installation diagram and field setup for ${generatedTitle}.`,
     metaDescription: `Comprehensive field guide to ${item.keyword} for suburban and fringe dwellers. Verified codes, silent operation, and tested equipment.`,
     summary: `Detailed testing and legal review for ${item.keyword}. Discover how to deploy this off-grid capability within tight residential lot limits without neighbor friction.`,
     affiliateProducts: item.recommendedProducts && item.recommendedProducts.length > 0 ? item.recommendedProducts.map((p: any) => ({
@@ -2192,11 +2217,11 @@ async function replenishKeywordQueue() {
   ];
 
   const modifiers = [
-    "for suburban tract homes",
-    "hoa code compliance guide",
-    "neighborhood noise rating under 35db",
-    "diy residential step by step installation",
-    "winter freeze defense protocols"
+    "for suburban homes",
+    "hoa compliance guide",
+    "quiet residential setup",
+    "sizing and wiring guide",
+    "winter freeze protection"
   ];
 
   let addedCount = 0;
@@ -2566,52 +2591,61 @@ const SITEMAP_CATEGORIES = [
   { slug: "legal-and-codes", name: "Legal & Codes", priority: "0.80" }
 ];
 
+// Fixed last-modified dates for static utility and policy pages (P2.1)
+// Only update these dates when the corresponding page content actually changes.
+const STATIC_PAGE_LASTMOD: Record<string, string> = {
+  '/calculators': '2026-11-29',
+  '/about': '2026-12-06',
+  '/editorial': '2026-12-06',
+  '/affiliate': '2026-12-06',
+  '/privacy': '2026-12-06',
+  '/contact': '2026-12-06',
+  '/terms': '2026-12-06'
+};
+
+function getLatestDateFromArticles(list: any[], fallback = '2026-11-14'): string {
+  const dates = list
+    .map(a => String(a.updatedAt || a.publishedAt || '').slice(0, 10))
+    .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort();
+  return dates.length > 0 ? dates[dates.length - 1] : fallback;
+}
+
 // XML Sitemap Generator according to sitemaps.org & Google Image protocol
 app.get('/sitemap.xml', (req, res) => {
   const baseUrl = 'https://thesuburbanoutpost.com';
-  const today = new Date().toISOString().split('T')[0];
+  const latestSiteDate = getLatestDateFromArticles(ARTICLES_STORE);
 
   const xmlEntries = [
     `  <url>
     <loc>${baseUrl}/</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>1.0</priority>
+    <lastmod>${latestSiteDate}</lastmod>
   </url>`
   ];
 
-  // Category hubs
+  // Category hubs — lastmod derived from newest article in each category
   SITEMAP_CATEGORIES.forEach(cat => {
+    const catArticles = ARTICLES_STORE.filter(
+      a => (a.category || '').toLowerCase() === cat.name.toLowerCase()
+    );
+    const catLastMod = getLatestDateFromArticles(catArticles, latestSiteDate);
     xmlEntries.push(`  <url>
     <loc>${baseUrl}/category/${cat.slug}</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>${cat.priority}</priority>
+    <lastmod>${catLastMod}</lastmod>
   </url>`);
   });
 
-  // Institutional Trust, Utility & Policy Pages
-  const TRUST_PAGES = [
-    { path: '/calculators', priority: '0.85' },
-    { path: '/about', priority: '0.60' },
-    { path: '/editorial', priority: '0.60' },
-    { path: '/affiliate', priority: '0.60' },
-    { path: '/privacy', priority: '0.50' },
-    { path: '/contact', priority: '0.50' },
-    { path: '/terms', priority: '0.50' }
-  ];
-  TRUST_PAGES.forEach(page => {
+  // Institutional Trust, Utility & Policy Pages — accurate fixed lastmod dates
+  Object.entries(STATIC_PAGE_LASTMOD).forEach(([pagePath, lastMod]) => {
     xmlEntries.push(`  <url>
-    <loc>${baseUrl}${page.path}</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>${page.priority}</priority>
+    <loc>${baseUrl}${pagePath}</loc>
+    <lastmod>${lastMod}</lastmod>
   </url>`);
   });
 
   // Dynamically index every published article with Google Image sitemap schema
   ARTICLES_STORE.forEach(art => {
-    const lastMod = art.updatedAt || art.publishedAt || today;
+    const lastMod = String(art.updatedAt || art.publishedAt || latestSiteDate).slice(0, 10);
     const cleanImg = art.featuredImage ? `
     <image:image>
       <image:loc>${art.featuredImage.replace(/&/g, '&amp;')}</image:loc>
@@ -2620,9 +2654,7 @@ app.get('/sitemap.xml', (req, res) => {
 
     xmlEntries.push(`  <url>
     <loc>${baseUrl}/articles/${art.slug}</loc>
-    <lastmod>${lastMod}</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.85</priority>${cleanImg}
+    <lastmod>${lastMod}</lastmod>${cleanImg}
   </url>`);
   });
 
@@ -2633,14 +2665,18 @@ ${xmlEntries.join('\n')}
 </urlset>`;
 
   res.header('Content-Type', 'application/xml; charset=utf-8');
+  res.header('Cache-Control', 'public, max-age=300, s-maxage=3600');
   res.send(sitemapXml);
 });
 
-// Dynamic robots.txt pointing to the sitemap
+// Dynamic robots.txt allowing public read-only content APIs needed for rendering (P0.1)
 app.get('/robots.txt', (req, res) => {
   const baseUrl = 'https://thesuburbanoutpost.com';
   const robots = `User-agent: *
 Allow: /
+Allow: /api/articles
+Allow: /api/articles/
+Allow: /api/redirects
 Disallow: /admin
 Disallow: /admin/
 Disallow: /console
@@ -2651,6 +2687,7 @@ Disallow: /api/*
 Sitemap: ${baseUrl}/sitemap.xml
 `;
   res.header('Content-Type', 'text/plain; charset=utf-8');
+  res.header('Cache-Control', 'public, max-age=300, s-maxage=3600');
   res.send(robots);
 });
 
@@ -3241,23 +3278,23 @@ app.post('/api/gemini/generate-article', async (req, res) => {
   if (!ai) {
     const fallbackArticle = {
       id: `art-${Date.now()}`,
-      slug: keyword.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
-      title: `${keyword.replace(/\b\w/g, (c: string) => c.toUpperCase())}: The Complete Outpost Field Guide`,
-      subtitle: `Mastering off-grid resilience, legal hurdles, sizing equations, and proven gear for suburban homesteaders.`,
+      slug: buildConciseSlug(keyword),
+      title: `${keyword.replace(/\b\w/g, (c: string) => c.toUpperCase())}: Suburban Resilience Guide`,
+      subtitle: `Practical off-grid resilience, code requirements, sizing equations, and tested gear for suburban homes.`,
       category: category || "Solar & Power",
       publishedAt: getLocalTodayDateString(),
       updatedAt: getLocalTodayDateString(),
       createdAt: new Date().toISOString(),
       author: {
-        name: "Caleb Vance",
-        role: "Off-Grid Systems Engineer & Homesteader",
-        avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80"
+        name: "Roger Sikes",
+        role: "Founder & Lead Editor",
+        avatar: "/avatars/roger-sikes.svg"
       },
       readingTime: "11 min read",
       primaryKeyword: keyword,
       searchIntent: targetIntent || "Commercial / Informational",
       featuredImage: getThematicImage(category || "Urban & Fringe", ARTICLES_STORE.length, keyword, `${keyword}: Practical Field Blueprint`),
-      imageCaption: "Tested setups and real field trials for suburban off-grid resilience.",
+      imageCaption: `Residential layout and hardware setup illustrating ${keyword} for a suburban home.`,
       metaDescription: `Practical field guide to ${keyword}. Learn how everyday homeowners build resilience within suburban lot lines and HOA rules.`,
       summary: `In this practical field tutorial, we break down how to implement ${keyword} using beginner-friendly steps, clear electrical and plumbing safety rules, and stealth residential gear.`,
       affiliateProducts: amazonProducts && amazonProducts.length > 0 ? amazonProducts.map((p: any) => ({
@@ -3387,12 +3424,15 @@ Portable, plug-and-play components and closed-loop setups do not require buildin
   [Check Current Price on Amazon](https://www.amazon.com/dp/{ASIN}?tag=${activeAmazonTag})
 - Contextual Relevance: Recommend gear only when it directly solves a step described in the tutorial (e.g., a specific inline water sediment filter, charge controller, or transfer switch).
 
-### 3. ARTICLE STRUCTURE REQUIREMENTS
+### 3. ARTICLE STRUCTURE & FORMATTING REQUIREMENTS
 - Lead with the practical payoff: What will the reader be able to build, power, or harvest by the end of the guide?
 - Required Tools & Materials checklist up front.
 - Step-by-step instructions with clear safety notes (especially around AC/DC electrical and municipal plumbing ties).
 - Troubleshooting / "Common Mistakes to Avoid" section.
 - Brief FAQ section addressing SERP search intent concisely.
+- SLUG QUALITY: Keep the slug concise and natural (3-7 words). NEVER append repetitive boilerplate suffixes such as "-diy-residential-step-by-step-installation".
+- HEADING NUMBERING: If using numbered ## section headings (e.g., ## 1., ## 2., ## 3.), verify they are strictly sequential with zero skipped numbers.
+- IMAGE CAPTION: Write a unique, concrete caption describing the actual visual subject or residential setup rather than inserting the keyword into a fixed template.
 
 Target Keyword: "${keyword}"
 Category: ${category || "Urban & Fringe"}
@@ -3402,15 +3442,15 @@ Return a VALID JSON object (and nothing else, no markdown fences outside the JSO
 {
   "title": "A compelling, high-CTR SEO title tailored for suburban/urban fringe dwellers (under 65 characters)",
   "subtitle": "An enticing, authoritative subtitle addressing residential constraints",
-  "slug": "url-friendly-slug-for-keyword",
+  "slug": "concise-natural-url-slug",
   "category": "${category || 'Urban & Fringe'}",
   "metaDescription": "Concise meta description with keyword, suburban/fringe angle, and call-to-action (140-160 characters)",
   "summary": "2-3 sentence executive summary explaining how to implement this setup within suburban/city constraints",
   "readingTime": "12 min read",
   "authorName": "Roger Sikes",
-  "authorRole": "Founder & Lead Field Editor",
+  "authorRole": "Founder & Lead Editor",
   "featuredImage": "${getThematicImage(category || 'Urban & Fringe', Math.floor(Math.random() * 10))}",
-  "imageCaption": "A technical descriptive caption for the featured photo in residential settings",
+  "imageCaption": "A unique, descriptive caption explaining what the featured photo depicts in a real suburban home setting",
   "affiliateProducts": [
     {
       "asin": "B09MVJP7MV",
@@ -3430,7 +3470,7 @@ Return a VALID JSON object (and nothing else, no markdown fences outside the JSO
   "internalLinks": [
     { "anchor": "Can you legally disconnect from the grid in the suburbs?", slug: "can-you-legally-disconnect-from-the-grid-in-the-suburbs" }
   ],
-  "contentMarkdown": "A complete, engaging, conversational tutorial (850-1,200 words) using ## and ### headers, adhering to the 5 structure requirements: 1. Practical Payoff, 2. Required Tools & Materials checklist up front, 3. Step-by-step instructions with clear safety notes (AC/DC electrical, backflow plumbing), 4. Troubleshooting / Common Mistakes to Avoid, 5. Plain-English analogies demystifying metrics, with evergreen Amazon links formatted as [Check Current Price on Amazon](https://www.amazon.com/dp/{ASIN}?tag=${activeAmazonTag}) and ZERO static prices."
+  "contentMarkdown": "A complete, engaging, conversational tutorial (850-1,200 words) using sequential ## and ### headers (no skipped numbers), adhering to the 5 structure requirements: 1. Practical Payoff, 2. Required Tools & Materials checklist up front, 3. Step-by-step instructions with clear safety notes (AC/DC electrical, backflow plumbing), 4. Troubleshooting / Common Mistakes to Avoid, 5. Plain-English analogies demystifying metrics, with evergreen Amazon links formatted as [Check Current Price on Amazon](https://www.amazon.com/dp/{ASIN}?tag=${activeAmazonTag}) and ZERO static prices."
 }`;
 
     const response = await ai.models.generateContent({
@@ -3446,7 +3486,7 @@ Return a VALID JSON object (and nothing else, no markdown fences outside the JSO
 
     const newArticle = {
       id: `art-${Date.now()}`,
-      slug: parsed.slug || keyword.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      slug: buildConciseSlug(parsed.slug || keyword),
       title: parsed.title || `Master Guide to ${keyword}`,
       subtitle: parsed.subtitle || "Field-tested guide for suburban homesteaders.",
       category: parsed.category || category || "Solar & Power",
@@ -3454,15 +3494,15 @@ Return a VALID JSON object (and nothing else, no markdown fences outside the JSO
       updatedAt: getLocalTodayDateString(),
       createdAt: new Date().toISOString(),
       author: {
-        name: parsed.authorName || "Roger Sikes",
-        role: parsed.authorRole || "Founder & Lead Field Editor",
-        avatar: "/roger-sikes-avatar.svg"
+        name: "Roger Sikes",
+        role: "Founder & Lead Editor",
+        avatar: "/avatars/roger-sikes.svg"
       },
       readingTime: parsed.readingTime || "12 min read",
       primaryKeyword: keyword,
       searchIntent: targetIntent || "Commercial / Informative",
       featuredImage: parsed.featuredImage || getThematicImage(category || "Solar & Power", Math.floor(Math.random() * 10)),
-      imageCaption: parsed.imageCaption || `Field testing of ${keyword} at The Suburban Outpost research station.`,
+      imageCaption: parsed.imageCaption || `Residential layout and hardware setup illustrating ${parsed.title || keyword}.`,
       metaDescription: parsed.metaDescription || `Everything you need to know about ${keyword}.`,
       summary: parsed.summary || "Comprehensive guide and product recommendations.",
       affiliateProducts: (parsed.affiliateProducts && parsed.affiliateProducts.length > 0) ? parsed.affiliateProducts.map((p: any) => ({
@@ -4556,11 +4596,11 @@ Include between 4 and 5 progressive stages tracing the flow from primary input t
   }
 });
 
-// 9. Analytics Settings (GA4, GTM, GSC)
+// 9. Analytics Settings (GA4, GTM, GSC) — injected server-side in SSR HTML when configured (P2.2)
 let ANALYTICS_CONFIG = {
-  ga4MeasurementId: process.env.VITE_GA4_ID || 'G-D2L97K61RP',
-  gtmContainerId: process.env.VITE_GTM_ID || 'GTM-W8M34LP',
-  gscVerificationCode: process.env.VITE_GSC_VERIFICATION || 'google-site-verification-thesuburbanoutpost'
+  ga4MeasurementId: (process.env.GA4_MEASUREMENT_ID || process.env.VITE_GA4_ID || '').trim(),
+  gtmContainerId: (process.env.GTM_CONTAINER_ID || process.env.VITE_GTM_ID || '').trim(),
+  gscVerificationCode: (process.env.GSC_VERIFICATION_CODE || process.env.VITE_GSC_VERIFICATION || '').trim()
 };
 
 app.get('/api/settings/analytics', (req, res) => {
@@ -4739,6 +4779,47 @@ function renderMarkdownToHtml(markdown: string): string {
       continue;
     }
 
+    // GFM Markdown Table (P2.3)
+    const nextLine = i + 1 < lines.length ? lines[i + 1].trim() : '';
+    const isTableHeader = trimmed.includes('|') && /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(nextLine);
+    if (isTableHeader) {
+      closeLists();
+      const splitTableRow = (row: string) =>
+        row
+          .trim()
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map(cell => cell.trim());
+
+      const headerCells = splitTableRow(trimmed);
+      i += 2; // Skip header row and separator row
+
+      const bodyRows: string[][] = [];
+      while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+        bodyRows.push(splitTableRow(lines[i]));
+        i++;
+      }
+
+      const theadHtml = `<thead><tr class="bg-stone-900 border-b border-stone-700">${headerCells
+        .map(h => `<th class="px-4 py-3 text-left font-mono text-xs uppercase tracking-wider text-amber-400 font-bold">${formatInlineMarkdown(h)}</th>`)
+        .join('')}</tr></thead>`;
+
+      const tbodyHtml = `<tbody>${bodyRows
+        .map(
+          row =>
+            `<tr class="border-b border-stone-800/80">${row
+              .map(cell => `<td class="px-4 py-3 text-stone-300 align-top">${formatInlineMarkdown(cell)}</td>`)
+              .join('')}</tr>`
+        )
+        .join('')}</tbody>`;
+
+      htmlParts.push(
+        `<div class="overflow-x-auto my-6 rounded-xl border border-stone-800"><table class="w-full text-sm border-collapse">${theadHtml}${tbodyHtml}</table></div>`
+      );
+      continue;
+    }
+
     // Blockquote
     if (trimmed.startsWith('>')) {
       closeLists();
@@ -4867,6 +4948,26 @@ function renderArticleHtml(art: any): string {
     `;
   }
 
+  let internalLinksHtml = '';
+  if (Array.isArray(art.internalLinks) && art.internalLinks.length > 0) {
+    const validLinks = art.internalLinks.filter((l: any) => l && l.slug && l.anchor);
+    if (validLinks.length > 0) {
+      const linkItems = validLinks.map((l: any) => `
+        <li>
+          <a href="/articles/${l.slug}" class="text-amber-400 hover:text-amber-300 underline font-medium">${l.anchor}</a>
+        </li>
+      `).join('');
+      internalLinksHtml = `
+        <section class="related-guides mt-10 pt-6 border-t border-stone-800">
+          <h3 class="text-xl font-serif font-bold text-stone-100 mb-4">Related Suburban Field Guides</h3>
+          <ul class="list-disc pl-6 space-y-2 text-sm text-stone-300">
+            ${linkItems}
+          </ul>
+        </section>
+      `;
+    }
+  }
+
   return wrapWithSsrShell(`
     <main class="max-w-4xl mx-auto px-4 py-8 sm:py-12">
       <article>
@@ -4893,6 +4994,7 @@ function renderArticleHtml(art: any): string {
         </div>
 
         ${productsHtml}
+        ${internalLinksHtml}
         ${faqsHtml}
       </article>
     </main>
@@ -4914,8 +5016,8 @@ function renderHomepageHtml(): string {
   return wrapWithSsrShell(`
     <main class="max-w-5xl mx-auto px-4 py-8 sm:py-12">
       <header class="mb-10 text-center">
-        <h1 class="text-4xl sm:text-5xl font-serif font-extrabold text-stone-100 mb-4">The Suburban Outpost</h1>
-        <p class="text-lg text-stone-300 max-w-2xl mx-auto">Practical residential self-reliance guides: quiet LiFePO4 solar backup power, HOA-compliant rainwater catchment, clean-burn emergency heating, and interactive sizing calculators for suburban homes.</p>
+        <h1 class="text-4xl sm:text-5xl font-serif font-extrabold text-stone-100 mb-4">The Suburban Outpost &mdash; Suburban Off-Grid &amp; Self-Reliance Field Guides</h1>
+        <p class="text-lg text-stone-300 max-w-2xl mx-auto">Practical residential self-reliance guides for compact lots and HOA neighborhoods: quiet 48V LiFePO4 solar backup power, below-fence rainwater catchment, clean-burn emergency heating, and interactive engineering calculators.</p>
         <div class="mt-6 flex flex-wrap justify-center gap-3 text-xs font-mono">
           <a href="/calculators" class="px-4 py-2 rounded-xl bg-amber-500 text-stone-950 font-bold">Open Interactive Sizing Calculators &rarr;</a>
           <a href="/about" class="px-4 py-2 rounded-xl border border-stone-700 text-stone-200">About &amp; Editorial Standards</a>
@@ -5127,6 +5229,21 @@ function renderInstitutionalHtml(cleanPath: string): string {
  * Injects per-route canonical URL, SEO title, description, OpenGraph, Twitter, Schema.org JSON-LD,
  * AND full semantic HTML body directly into the initial raw HTML document sent to Googlebot and web crawlers.
  */
+const SSR_CATEGORY_INTROS: Record<string, string> = {
+  'Urban & Fringe':
+    'Building household resilience on a quarter-acre lot or suburban subdivision requires very different engineering than rural acreage homesteading. Our Urban & Fringe field guides focus on compact, low-profile infrastructure that fits inside attached garages, crawl spaces, and privacy-fenced backyards while respecting municipal setbacks, HOA aesthetics, and neighbor acoustics. Explore practical storage layouts, passive food preservation in suburban crawl spaces, and resilient utility backups engineered specifically for tight residential footprints.',
+  'Solar & Power':
+    'Silent, fume-free backup electricity is the cornerstone of suburban grid independence. Our Solar & Power field guides break down 48V LiFePO4 battery banks, cold-weather garage thermal management, balcony solar arrays, NEC Article 702 manual transfer switches, and sub-35 dBA acoustic generator enclosures. Every guide walks through real watt-hour load calculations, inductive motor startup surge math, proper copper wire sizing, and safe utility isolation so your home rides out grid blackouts quietly and safely.',
+  'Water Systems':
+    'Municipal water pressure can vanish within hours of a regional power outage or main break. Our Water Systems archive covers HOA-compliant rainwater harvesting behind standard 6-foot privacy fences, first-flush diverter standpipe calculations, 12V off-grid diaphragm pressure tank builds, 240V deep-well pump solar integration, and gravity-fed backyard greywater infiltration. Each blueprint pairs hydraulic head-loss math and backflow prevention rules with tested filtration components for dependable residential water security.',
+  'Heating & Stoves':
+    'Keeping a suburban home warm during multi-day winter grid outages demands safe ventilation, strict clearance-to-combustibles math, and clean combustion. Our Heating & Stoves guides evaluate EPA-certified small wood stoves, direct-vent pellet installations through vinyl siding, odorless non-electric indoor backup heaters, and emergency patio cooking setups. Learn how to calculate BTU heat loss across insulated rooms, prevent frozen perimeter pipes, and meet local fire and emissions codes without smoking out neighboring lots.',
+  'Sanitation':
+    'When municipal lift stations lose power or sewer lines back up, household sanitation becomes an immediate public-health priority. Our Sanitation field guides provide practical, odor-free blueprints for urine-diverting indoor composting toilets, proper plumbing stack venting through suburban tract-home framing, negative-pressure 12V vent fans, and safe waste containment. Every guide addresses moisture balance, carbon bulking media, and residential health-code compliance so backup sanitation stays hygienic and discreet.',
+  'Legal & Codes':
+    'Suburban off-grid upgrades succeed or fail based on local permitting, utility interconnection rules, and neighborhood covenants. Our Legal & Codes library examines municipal grid-disconnection ordinances, NEC Article 702 standby transfer requirements, state rainwater harvesting protections, federal OTARD rules, and HOA architectural review boundaries. Use these plain-English code references to prepare informed questions for licensed electricians, plumbers, and local building inspectors before starting permitted residential work.'
+};
+
 function renderCategoryHtml(catSlug: string): { catName: string; html: string } {
   const slugMap: Record<string, string> = {
     'urban-and-fringe': 'Urban & Fringe',
@@ -5142,6 +5259,7 @@ function renderCategoryHtml(catSlug: string): { catName: string; html: string } 
   };
   const catName = slugMap[catSlug.toLowerCase()] || catSlug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   const matching = ARTICLES_STORE.filter(a => (a.category || '').toLowerCase() === catName.toLowerCase());
+  const introText = SSR_CATEGORY_INTROS[catName] || `Sizing math, hardware comparisons, and code-aware off-grid guides for ${catName.toLowerCase()} in suburban and urban fringe homes.`;
   const listItems = (matching.length > 0 ? matching : ARTICLES_STORE.slice(0, 10)).map(a => `
     <article class="p-5 rounded-2xl bg-stone-900 border border-stone-800 mb-6">
       <div class="text-xs font-mono text-amber-500 mb-1 uppercase">${a.category || catName} &bull; ${a.readingTime || '12 min read'}</div>
@@ -5158,9 +5276,9 @@ function renderCategoryHtml(catSlug: string): { catName: string; html: string } 
     html: wrapWithSsrShell(`
       <main class="max-w-5xl mx-auto px-4 py-8 sm:py-12">
         <header class="mb-10 border-b border-stone-800 pb-6">
-          <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Category Archive</div>
+          <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Category Field Guide Archive</div>
           <h1 class="text-3xl sm:text-5xl font-serif font-extrabold text-stone-100 mb-3">${catName} Field Guides</h1>
-          <p class="text-lg text-stone-300 max-w-3xl">Sizing math, hardware comparisons, and code-aware off-grid guides for ${catName.toLowerCase()} in suburban and urban fringe homes.</p>
+          <p class="text-base sm:text-lg text-stone-300 max-w-4xl leading-relaxed">${introText}</p>
         </header>
         <section class="category-dispatches">
           ${listItems}
@@ -5199,15 +5317,95 @@ function renderCalculatorsHtml(): string {
   `);
 }
 
+// Safe JSON serializer escaping <, >, & so embedded <script> tags can never break HTML parsing (P0.1)
+function safeSerializeJson(data: unknown): string {
+  return JSON.stringify(data)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+// Lightweight article feed metadata injected as window.__INITIAL_ARTICLES__ on public reader routes (P0.1)
+function getLightweightInitialArticles() {
+  return ARTICLES_STORE.map((a: any) => ({
+    id: a.id,
+    slug: a.slug,
+    title: a.title,
+    subtitle: a.subtitle || '',
+    summary: a.summary || '',
+    category: a.category || 'Urban & Fringe',
+    publishedAt: a.publishedAt || '',
+    updatedAt: a.updatedAt || a.publishedAt || '',
+    readingTime: a.readingTime || '10 min read',
+    featuredImage: a.featuredImage || '',
+    primaryKeyword: a.primaryKeyword || '',
+    author: a.author || {
+      name: 'Roger Sikes',
+      role: 'Founder & Lead Editor',
+      avatar: '/avatars/roger-sikes.svg'
+    },
+    affiliateProducts: Array.isArray(a.affiliateProducts)
+      ? a.affiliateProducts.map((p: any) => ({ asin: p.asin, name: p.name }))
+      : []
+  }));
+}
+
+// Build server-side GSC verification and GA4/GTM head tags when real values are configured (P2.2)
+function buildServerAnalyticsHeadTags(): string {
+  const tags: string[] = [];
+  const gsc = (ANALYTICS_CONFIG.gscVerificationCode || '').trim();
+  const ga4 = (ANALYTICS_CONFIG.ga4MeasurementId || '').trim();
+  const gtm = (ANALYTICS_CONFIG.gtmContainerId || '').trim();
+
+  const isValidGsc = gsc && !/^google-site-verification-thesuburbanoutpost$/i.test(gsc) && !/^google-site-verification-token$/i.test(gsc);
+  const isValidGa4 = /^G-[A-Z0-9]+$/i.test(ga4) && !/^G-X+$/i.test(ga4);
+  const isValidGtm = /^GTM-[A-Z0-9]+$/i.test(gtm) && !/^GTM-X+$/i.test(gtm);
+
+  if (isValidGsc) {
+    const safeGsc = gsc.replace(/"/g, '&quot;');
+    tags.push(`\n    <meta name="google-site-verification" content="${safeGsc}" />`);
+  }
+
+  if (isValidGa4) {
+    const safeGa4 = encodeURIComponent(ga4);
+    tags.push(
+      `\n    <script id="ga4-script" async src="https://www.googletagmanager.com/gtag/js?id=${safeGa4}"></script>` +
+      `\n    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config',${safeSerializeJson(ga4)},{anonymize_ip:true});</script>`
+    );
+  }
+
+  if (isValidGtm) {
+    const safeGtm = encodeURIComponent(gtm);
+    tags.push(
+      `\n    <script id="gtm-script">(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer',${safeSerializeJson(safeGtm)});</script>`
+    );
+  }
+
+  if (isValidGa4 || isValidGtm || isValidGsc) {
+    tags.push(
+      `\n    <script>window.__ANALYTICS_CONFIG__ = ${safeSerializeJson({
+        ga4MeasurementId: isValidGa4 ? ga4 : '',
+        gtmContainerId: isValidGtm ? gtm : '',
+        gscVerificationCode: isValidGsc ? gsc : ''
+      })};</script>`
+    );
+  }
+
+  return tags.join('');
+}
+
 function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
   let canonicalUrl = 'https://thesuburbanoutpost.com/';
   let title = 'The Suburban Outpost | Suburban Off-Grid Living & Self-Reliance Guides';
   let description = 'Practical residential self-reliance guides: quiet solar power storage, stealth rainwater catchment, clean-burn wood heat, and off-grid engineering calculators for suburban homes.';
   let ogType = 'website';
-  let ogImage = 'https://thesuburbanoutpost.com/favicon.svg';
+  let ogImage = 'https://thesuburbanoutpost.com/og-default.png';
   let robotsTag = '';
   let structuredDataScripts = '';
   let ssrBodyHtml = '';
+  let injectInitialArticlesFeed = false;
 
   const cleanPath = (reqPath.split('?')[0].replace(/\/+$/, '') || '/');
 
@@ -5222,7 +5420,7 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
       const rawDesc = art.metaDescription || art.summary || art.subtitle || '';
       description = rawDesc.replace(/"/g, '&quot;');
       ogType = 'article';
-      ogImage = art.featuredImage || 'https://images.unsplash.com/photo-1513836279014-a89f7a76ae86';
+      ogImage = art.featuredImage || 'https://thesuburbanoutpost.com/og-default.png';
 
       // Pre-render the full article content directly into the SSR body
       ssrBodyHtml = renderArticleHtml(art);
@@ -5248,7 +5446,9 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
           "name": "The Suburban Outpost",
           "logo": {
             "@type": "ImageObject",
-            "url": "https://thesuburbanoutpost.com/favicon.svg"
+            "url": "https://thesuburbanoutpost.com/logo-512.png",
+            "width": 512,
+            "height": 512
           }
         }
       };
@@ -5270,14 +5470,13 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
         };
       }
 
-      structuredDataScripts = `\n    <script type="application/ld+json">\n${JSON.stringify(schemaArticle, null, 2)}\n    </script>`;
+      structuredDataScripts = `\n    <script type="application/ld+json">\n${safeSerializeJson(schemaArticle)}\n    </script>`;
       if (faqSchema) {
-        structuredDataScripts += `\n    <script type="application/ld+json">\n${JSON.stringify(faqSchema, null, 2)}\n    </script>`;
+        structuredDataScripts += `\n    <script type="application/ld+json">\n${safeSerializeJson(faqSchema)}\n    </script>`;
       }
 
       // Bootstrap initial article state into window for instant React hydration
-      const safeArtJson = JSON.stringify(art).replace(/<\/script/gi, '<\\/script');
-      structuredDataScripts += `\n    <script>window.__INITIAL_ARTICLE__ = ${safeArtJson};</script>`;
+      structuredDataScripts += `\n    <script>window.__INITIAL_ARTICLE__ = ${safeSerializeJson(art)};</script>`;
     } else {
       canonicalUrl = `https://thesuburbanoutpost.com/articles/${slug}`;
     }
@@ -5286,6 +5485,23 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
     title = 'Off-Grid Solar, Battery & Rainwater Calculators | The Suburban Outpost';
     description = 'Interactive sizing calculators for residential 48V LiFePO4 battery storage, rooftop rainwater harvesting & first-flush diverters, and NEC 702 transfer switches.';
     ssrBodyHtml = renderCalculatorsHtml();
+    injectInitialArticlesFeed = true;
+
+    const schemaCalcApp = {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "The Suburban Outpost Off-Grid Sizing Calculators",
+      "url": canonicalUrl,
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "All",
+      "description": description,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      }
+    };
+    structuredDataScripts = `\n    <script type="application/ld+json">\n${safeSerializeJson(schemaCalcApp)}\n    </script>`;
   } else if (cleanPath.startsWith('/category/')) {
     const catSlug = cleanPath.replace('/category/', '');
     canonicalUrl = `https://thesuburbanoutpost.com/category/${catSlug}`;
@@ -5293,6 +5509,7 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
     title = `${catResult.catName} Field Guides | The Suburban Outpost`;
     description = `Practical guides and residential blueprints for ${catResult.catName} in suburban lots and urban fringe homesteads.`;
     ssrBodyHtml = catResult.html;
+    injectInitialArticlesFeed = true;
   } else if (cleanPath.startsWith('/admin') || cleanPath.startsWith('/console')) {
     canonicalUrl = `https://thesuburbanoutpost.com${cleanPath}`;
     title = 'Restricted Administration | The Suburban Outpost';
@@ -5320,11 +5537,39 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
       description = 'Critical safety disclaimers regarding high-voltage electrical circuits, combustible wood heat, plumbing codes, and educational terms of use.';
     }
     ssrBodyHtml = renderInstitutionalHtml(cleanPath);
+    injectInitialArticlesFeed = true;
   } else {
     // Default / Homepage
     canonicalUrl = 'https://thesuburbanoutpost.com/';
     ssrBodyHtml = renderHomepageHtml();
+    injectInitialArticlesFeed = true;
+
+    const schemaWebsite = {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "The Suburban Outpost",
+      "url": "https://thesuburbanoutpost.com/",
+      "publisher": {
+        "@type": "Organization",
+        "name": "The Suburban Outpost",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://thesuburbanoutpost.com/logo-512.png",
+          "width": 512,
+          "height": 512
+        }
+      }
+    };
+    structuredDataScripts = `\n    <script type="application/ld+json">\n${safeSerializeJson(schemaWebsite)}\n    </script>`;
   }
+
+  // Inject lightweight window.__INITIAL_ARTICLES__ for zero-flicker, robots-resilient hydration on feed routes (P0.1)
+  if (injectInitialArticlesFeed) {
+    structuredDataScripts += `\n    <script>window.__INITIAL_ARTICLES__ = ${safeSerializeJson(getLightweightInitialArticles())};</script>`;
+  }
+
+  // Server-side GSC verification & analytics scripts (P2.2)
+  const serverAnalyticsTags = buildServerAnalyticsHeadTags();
 
   let html = rawTemplate;
 
@@ -5366,9 +5611,9 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
     }
   }
 
-  // Robots & Structured Data
-  if (robotsTag || structuredDataScripts) {
-    html = html.replace('</head>', `${robotsTag}${structuredDataScripts}\n  </head>`);
+  // Robots, Server Analytics & Structured Data / Hydration State
+  if (robotsTag || serverAnalyticsTags || structuredDataScripts) {
+    html = html.replace('</head>', `${robotsTag}${serverAnalyticsTags}${structuredDataScripts}\n  </head>`);
   }
 
   // Inject Pre-rendered SSR Body into <div id="root"></div> for Googlebot & SEO Crawlers
@@ -5476,7 +5721,16 @@ async function startServer() {
       }
 
       const html = renderHtmlWithMeta(template, req.path);
-      res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(html);
+      const isPrivateRoute = cleanPath.startsWith('/admin') || cleanPath.startsWith('/console');
+      res
+        .status(200)
+        .set({
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': isPrivateRoute
+            ? 'private, no-cache, no-store, must-revalidate'
+            : 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400'
+        })
+        .end(html);
     } catch (err: any) {
       if (vite) {
         vite.ssrFixStacktrace(err);

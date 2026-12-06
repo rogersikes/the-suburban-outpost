@@ -124,17 +124,16 @@ export function updatePageMeta(params: {
   canonicalLink.setAttribute('href', fullUrl);
 
   // OpenGraph Tags
+  const resolvedImage = params.image || 'https://thesuburbanoutpost.com/og-default.png';
   setMetaTag('property', 'og:title', params.title);
   setMetaTag('property', 'og:description', params.description);
   setMetaTag('property', 'og:url', fullUrl);
   setMetaTag('property', 'og:type', params.type || 'website');
-  if (params.image) {
-    setMetaTag('property', 'og:image', params.image);
-    setMetaTag('name', 'twitter:image', params.image);
-  }
+  setMetaTag('property', 'og:image', resolvedImage);
   setMetaTag('name', 'twitter:card', 'summary_large_image');
   setMetaTag('name', 'twitter:title', params.title);
   setMetaTag('name', 'twitter:description', params.description);
+  setMetaTag('name', 'twitter:image', resolvedImage);
 }
 
 function setMetaTag(attr: 'name' | 'property', key: string, content: string) {

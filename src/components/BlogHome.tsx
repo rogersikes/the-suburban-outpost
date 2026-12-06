@@ -14,8 +14,23 @@ import { Article } from '../types';
 import { ReadinessCalculator } from './ReadinessCalculator';
 import { SmartImage } from './SmartImage';
 import { formatAmazonUrl, AMAZON_LINK_ATTRIBUTES } from '../amazon';
-import { EDITORIAL_TEAM_LIST } from '../authors';
+import { FOUNDER_AUTHOR } from '../authors';
 import { NewsletterSignupCard } from './NewsletterSignupCard';
+
+const CATEGORY_INTROS: Record<string, string> = {
+  'Urban & Fringe':
+    'Building household resilience on a quarter-acre lot or suburban subdivision requires very different engineering than rural acreage homesteading. Our Urban & Fringe field guides focus on compact, low-profile infrastructure that fits inside attached garages, crawl spaces, and privacy-fenced backyards while respecting municipal setbacks, HOA aesthetics, and neighbor acoustics. Explore practical storage layouts, passive food preservation in suburban crawl spaces, and resilient utility backups engineered specifically for tight residential footprints.',
+  'Solar & Power':
+    'Silent, fume-free backup electricity is the cornerstone of suburban grid independence. Our Solar & Power field guides break down 48V LiFePO4 battery banks, cold-weather garage thermal management, balcony solar arrays, NEC Article 702 manual transfer switches, and sub-35 dBA acoustic generator enclosures. Every guide walks through real watt-hour load calculations, inductive motor startup surge math, proper copper wire sizing, and safe utility isolation so your home rides out grid blackouts quietly and safely.',
+  'Water Systems':
+    'Municipal water pressure can vanish within hours of a regional power outage or main break. Our Water Systems archive covers HOA-compliant rainwater harvesting behind standard 6-foot privacy fences, first-flush diverter standpipe calculations, 12V off-grid diaphragm pressure tank builds, 240V deep-well pump solar integration, and gravity-fed backyard greywater infiltration. Each blueprint pairs hydraulic head-loss math and backflow prevention rules with tested filtration components for dependable residential water security.',
+  'Heating & Stoves':
+    'Keeping a suburban home warm during multi-day winter grid outages demands safe ventilation, strict clearance-to-combustibles math, and clean combustion. Our Heating & Stoves guides evaluate EPA-certified small wood stoves, direct-vent pellet installations through vinyl siding, odorless non-electric indoor backup heaters, and emergency patio cooking setups. Learn how to calculate BTU heat loss across insulated rooms, prevent frozen perimeter pipes, and meet local fire and emissions codes without smoking out neighboring lots.',
+  'Sanitation':
+    'When municipal lift stations lose power or sewer lines back up, household sanitation becomes an immediate public-health priority. Our Sanitation field guides provide practical, odor-free blueprints for urine-diverting indoor composting toilets, proper plumbing stack venting through suburban tract-home framing, negative-pressure 12V vent fans, and safe waste containment. Every guide addresses moisture balance, carbon bulking media, and residential health-code compliance so backup sanitation stays hygienic and discreet.',
+  'Legal & Codes':
+    'Suburban off-grid upgrades succeed or fail based on local permitting, utility interconnection rules, and neighborhood covenants. Our Legal & Codes library examines municipal grid-disconnection ordinances, NEC Article 702 standby transfer requirements, state rainwater harvesting protections, federal OTARD rules, and HOA architectural review boundaries. Use these plain-English code references to prepare informed questions for licensed electricians, plumbers, and local building inspectors before starting permitted residential work.'
+};
 
 interface BlogHomeProps {
   articles: Article[];
@@ -23,6 +38,7 @@ interface BlogHomeProps {
   selectedCategory: string;
   searchQuery: string;
   onResetCategory?: () => void;
+  onNavigatePolicy?: (slug: 'about' | 'editorial') => void;
   amazonTag?: string;
 }
 
@@ -32,10 +48,11 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
   selectedCategory,
   searchQuery,
   onResetCategory,
+  onNavigatePolicy,
   amazonTag
 }) => {
   const activeTag = amazonTag || 'thesuburbanoutpost-20';
-  const ARTICLES_PER_PAGE = 10;
+  const ARTICLES_PER_PAGE = 50;
   const [currentPage, setCurrentPage] = useState(1);
   const streamHeaderRef = useRef<HTMLDivElement>(null);
 
@@ -93,10 +110,42 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
     return pages;
   };
 
+  const isCategoryView = selectedCategory !== 'All Dispatches';
+
   return (
     <div className="min-h-screen bg-stone-950 text-stone-200">
       {/* Top Content Container */}
       <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-8">
+        {/* Semantic Page H1 & Editorial Scope Intro (matches SSR HTML) */}
+        <section className="mb-6 sm:mb-8 pb-5 sm:pb-6 border-b border-stone-800/80">
+          {isCategoryView ? (
+            <>
+              <div className="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">
+                Category Field Guide Archive
+              </div>
+              <h1 className="font-serif text-2xl sm:text-4xl lg:text-5xl font-extrabold text-stone-100 leading-tight mb-3">
+                {selectedCategory} Field Guides
+              </h1>
+              <p className="text-sm sm:text-base text-stone-300 max-w-4xl leading-relaxed">
+                {CATEGORY_INTROS[selectedCategory] ||
+                  `Sizing math, hardware comparisons, and code-aware off-grid guides for ${selectedCategory.toLowerCase()} in suburban and urban fringe homes.`}
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">
+                Residential Self-Reliance Library &bull; {articles.length} Field Guides
+              </div>
+              <h1 className="font-serif text-2xl sm:text-4xl lg:text-5xl font-extrabold text-stone-100 leading-tight mb-3">
+                The Suburban Outpost &mdash; Suburban Off-Grid &amp; Self-Reliance Field Guides
+              </h1>
+              <p className="text-sm sm:text-base text-stone-300 max-w-4xl leading-relaxed">
+                Practical residential self-reliance guides for compact lots and HOA neighborhoods: quiet 48V LiFePO4 solar backup power, below-fence rainwater catchment, clean-burn emergency heating, and interactive engineering calculators.
+              </p>
+            </>
+          )}
+        </section>
+
         {/* Featured Flagship Article (Hero Section) */}
         {heroArticle && (
           <a 
@@ -366,47 +415,63 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
 
           {/* Sidebar Area */}
           <div className="lg:col-span-4 space-y-6 sm:space-y-8">
-            {/* The Suburban Outpost Editorial Collective */}
+            {/* Publication Founder & Editorial Desk Card */}
             <div className="p-5 sm:p-7 rounded-2xl sm:rounded-3xl bg-stone-900 border border-stone-800 shadow-xl text-stone-300">
               <div className="flex items-center justify-between mb-3 pb-3 border-b border-stone-800">
                 <div>
                   <h4 className="font-serif font-bold text-stone-100 text-base leading-tight">
-                    Editorial Bureau
+                    Editorial Desk
                   </h4>
                   <div className="text-[11px] font-mono text-amber-500">
-                    Domain Engineering Collective
+                    Independent Residential Research
                   </div>
                 </div>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-semibold">
-                  5 Specialists
+                  Verified Codes
                 </span>
               </div>
-              <p className="text-xs leading-relaxed text-stone-300 font-sans mb-4">
-                Field guides and hardware evaluations are autonomously authored by specialized engineering leads matching each technical domain:
-              </p>
-              
-              <div className="space-y-2.5">
-                {EDITORIAL_TEAM_LIST.filter(a => a.id !== 'roger_sikes').map(author => (
-                  <div key={author.id} className="flex items-center space-x-2.5 p-2 rounded-xl bg-stone-950/70 border border-stone-800/80">
-                    <img
-                      src={author.avatar}
-                      alt={author.name}
-                      className="w-9 h-9 rounded-full border border-amber-500/40 shrink-0 bg-stone-900 p-0.5"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-bold text-stone-200 text-xs truncate">{author.name}</span>
-                        <span className="text-[9px] font-mono text-amber-400 shrink-0 font-semibold">{author.categories[0]}</span>
-                      </div>
-                      <div className="text-[10px] text-stone-400 truncate">{author.role}</div>
-                    </div>
-                  </div>
-                ))}
+
+              <div className="flex items-center space-x-3 p-3 rounded-xl bg-stone-950/70 border border-stone-800/80 mb-3">
+                <img
+                  src={FOUNDER_AUTHOR.avatar}
+                  alt={FOUNDER_AUTHOR.name}
+                  className="w-11 h-11 rounded-full border border-amber-500/40 shrink-0 bg-stone-900 p-0.5"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="font-bold text-stone-100 text-sm truncate">{FOUNDER_AUTHOR.name}</div>
+                  <div className="text-[11px] font-mono text-amber-400 truncate">{FOUNDER_AUTHOR.role}</div>
+                </div>
               </div>
 
+              <p className="text-xs leading-relaxed text-stone-300 font-sans mb-4">
+                {FOUNDER_AUTHOR.bio}
+              </p>
+
               <div className="mt-4 pt-3 border-t border-stone-800 flex items-center justify-between text-xs font-mono text-stone-400">
-                <span>thesuburbanoutpost.com</span>
-                <span className="text-emerald-400 font-semibold">Autonomous Staff</span>
+                <a
+                  href="/about"
+                  onClick={(e) => {
+                    if (onNavigatePolicy) {
+                      e.preventDefault();
+                      onNavigatePolicy('about');
+                    }
+                  }}
+                  className="text-amber-400 hover:text-amber-300 underline"
+                >
+                  About Roger &rarr;
+                </a>
+                <a
+                  href="/editorial"
+                  onClick={(e) => {
+                    if (onNavigatePolicy) {
+                      e.preventDefault();
+                      onNavigatePolicy('editorial');
+                    }
+                  }}
+                  className="text-stone-300 hover:text-amber-300 underline"
+                >
+                  Editorial Policy
+                </a>
               </div>
             </div>
 
