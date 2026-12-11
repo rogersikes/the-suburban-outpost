@@ -26,20 +26,44 @@
     <meta name="twitter:description" content="Practical residential self-reliance guides: quiet solar power storage, stealth rainwater catchment, clean-burn wood heat, and off-grid engineering calculators for suburban homes." />
     <meta name="twitter:image" content="https://thesuburbanoutpost.com/og-default.png" />
 
-    <!-- Google AdSense -->
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7519914520551172"
-         crossorigin="anonymous"></script>
-
-    <!-- DataLayer Initialization -->
+    <!-- Google AdSense Verification Meta + Deferred Script Loader -->
+    <meta name="google-adsense-account" content="ca-pub-7519914520551172" />
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
+      (function(){
+        var loaded = false;
+        function loadAdSense(){
+          if(loaded) return;
+          loaded = true;
+          var s = document.createElement('script');
+          s.async = true;
+          s.crossOrigin = 'anonymous';
+          s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7519914520551172';
+          document.head.appendChild(s);
+        }
+        ['pointerdown','scroll','keydown','touchstart'].forEach(function(ev){
+          window.addEventListener(ev, loadAdSense, { once: true, passive: true });
+        });
+        window.addEventListener('load', function(){
+          setTimeout(loadAdSense, 3500);
+        }, { once: true });
+      })();
     </script>
 
-    <!-- Google Web Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,300..800;1,9..144,300..700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Resource Hints & Non-Blocking Google Web Fonts -->
+    <link rel="preconnect" href="https://images.unsplash.com" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600..800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600..800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
+    </noscript>
   </head>
   <body class="bg-stone-900 text-stone-100 antialiased selection:bg-amber-600 selection:text-white">
     <div id="root"></div>

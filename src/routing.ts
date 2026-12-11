@@ -1,10 +1,39 @@
 // Router & Canonical URL manager for The Suburban Outpost
 
+export type PolicySlug = 'about' | 'editorial' | 'affiliate' | 'privacy' | 'contact' | 'terms';
+
+export const POLICY_META: Record<PolicySlug, { title: string; description: string }> = {
+  about: {
+    title: 'About The Suburban Outpost | Engineering Residential Autonomy',
+    description: 'The Suburban Outpost publishes field-tested engineering blueprints, low-noise battery storage guides, and rainwater harvesting designs for suburban lots.'
+  },
+  editorial: {
+    title: 'Editorial Policy & Field Testing Standards | The Suburban Outpost',
+    description: 'Our rigorous editorial methodology: hands-on hardware load testing, decibel level verification, zero pay-for-play guarantee, and corrections transparency.'
+  },
+  affiliate: {
+    title: 'Affiliate Disclosure & Monetization Transparency | The Suburban Outpost',
+    description: 'Full FTC compliance disclosure regarding our participation in the Amazon Services LLC Associates Program and Google AdSense network.'
+  },
+  privacy: {
+    title: 'Privacy Policy & Cookie Disclosures | The Suburban Outpost',
+    description: 'Comprehensive privacy policy, including Google AdSense advertising cookies, DART cookie opt-outs, GDPR, and CCPA consumer rights disclosures.'
+  },
+  contact: {
+    title: 'Contact Our Field Engineering & Editorial Team | The Suburban Outpost',
+    description: 'Get in touch with The Suburban Outpost editorial staff for technical inquiries, schematics corrections, and compliance requests.'
+  },
+  terms: {
+    title: 'Terms of Service & Engineering Disclaimers | The Suburban Outpost',
+    description: 'Critical safety disclaimers regarding high-voltage electrical circuits, combustible wood heat, plumbing codes, and educational terms of use.'
+  }
+};
+
 export interface RouteState {
   view: 'reader' | 'calculators' | 'console';
   articleSlug: string | null;
   category: string;
-  modal: 'about' | 'editorial' | 'affiliate' | 'privacy' | 'contact' | 'terms' | null;
+  modal: PolicySlug | null;
 }
 
 export const CATEGORY_MAP: { [slug: string]: string } = {

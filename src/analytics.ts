@@ -101,7 +101,7 @@ export function loadGtm(containerId: string) {
   }
 }
 
-// Initialize tracking tags from SSR-injected config or localStorage (never fetches /api/settings/analytics on public loads)
+// Initialize tracking tags from SSR-injected config or localStorage without blocking initial paint
 export async function initAnalytics(): Promise<AnalyticsConfig> {
   const ssrConfig =
     typeof window !== 'undefined' && (window as any).__ANALYTICS_CONFIG__
@@ -115,15 +115,31 @@ export async function initAnalytics(): Promise<AnalyticsConfig> {
     gscVerificationCode: ssrConfig?.gscVerificationCode || stored.gscVerificationCode || ''
   };
 
-  // Apply to DOM only if not already injected server-side
   if (config.gscVerificationCode && !document.querySelector('meta[name="google-site-verification"]')) {
     applyGscMeta(config.gscVerificationCode);
   }
-  if (config.ga4MeasurementId && !document.getElementById('ga4-script')) {
-    loadGa4(config.ga4MeasurementId);
+
+  // If the server already injected the deferred interaction/idle loader, do not eagerly inject scripts here
+  if (typeof window !== 'undefined' && (window as any).__ANALYTICS_DEFERRED__) {
+    return config;
   }
-  if (config.gtmContainerId && !document.getElementById('gtm-script')) {
-    loadGtm(config.gtmContainerId);
+
+  // Defer client-side fallback script injection until browser idle so mobile TBT stays minimal
+  const loadDeferred = () => {
+    if (config.ga4MeasurementId && !document.getElementById('ga4-script')) {
+      loadGa4(config.ga4MeasurementId);
+    }
+    if (config.gtmContainerId && !document.getElementById('gtm-script')) {
+      loadGtm(config.gtmContainerId);
+    }
+  };
+
+  if (typeof window !== 'undefined' && (config.ga4MeasurementId || config.gtmContainerId)) {
+    if ('requestIdleCallback' in window) {
+      (window as any).requestIdleCallback(loadDeferred, { timeout: 3500 });
+    } else {
+      setTimeout(loadDeferred, 2500);
+    }
   }
 
   return config;

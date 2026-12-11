@@ -1,21 +1,22 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { 
   Clock, 
   Calendar, 
   Tag, 
   BookOpen, 
   ExternalLink,
-  ShieldCheck, 
   ChevronRight,
-  ChevronLeft,
-  Mail
+  ChevronLeft
 } from 'lucide-react';
 import { Article } from '../types';
-import { ReadinessCalculator } from './ReadinessCalculator';
 import { SmartImage } from './SmartImage';
 import { formatAmazonUrl, AMAZON_LINK_ATTRIBUTES } from '../amazon';
 import { FOUNDER_AUTHOR } from '../authors';
 import { NewsletterSignupCard } from './NewsletterSignupCard';
+
+const ReadinessCalculator = React.lazy(() =>
+  import('./ReadinessCalculator').then((m) => ({ default: m.ReadinessCalculator }))
+);
 
 const CATEGORY_INTROS: Record<string, string> = {
   'Urban & Fringe':
@@ -162,6 +163,8 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
                 src={heroArticle.featuredImage}
                 alt={heroArticle.title}
                 category={heroArticle.category}
+                priority
+                sizes="(max-width: 1024px) 100vw, 720px"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 brightness-95 group-hover:brightness-100"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-stone-950 via-stone-950/30 to-transparent lg:hidden"></div>
@@ -217,6 +220,9 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
                   <img
                     src={heroArticle.author.avatar}
                     alt={heroArticle.author.name}
+                    width={48}
+                    height={48}
+                    decoding="async"
                     className="w-10 h-10 sm:w-12 sm:h-12 rounded-full object-cover border-2 border-amber-500/40 shrink-0"
                   />
                   <div className="min-w-0">
@@ -281,7 +287,7 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
                         e.preventDefault();
                         onSelectArticle(article);
                       }}
-                      className="cursor-pointer group rounded-xl sm:rounded-2xl bg-stone-900 border border-stone-800 hover:border-amber-500/50 transition-all flex flex-col justify-between overflow-hidden shadow-lg hover:shadow-amber-950/20 text-left block"
+                      className="cursor-pointer group rounded-xl sm:rounded-2xl bg-stone-900 border border-stone-800 hover:border-amber-500/50 transition-all flex flex-col justify-between overflow-hidden shadow-lg hover:shadow-amber-950/20 text-left block [content-visibility:auto] [contain-intrinsic-size:440px]"
                     >
                       <div>
                         {/* Image Thumbnail */}
@@ -290,6 +296,7 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
                             src={article.featuredImage}
                             alt={article.title}
                             category={article.category}
+                            sizes="(max-width: 768px) 100vw, 420px"
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 brightness-95 group-hover:brightness-100"
                           />
                           <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full text-[11px] sm:text-xs font-mono font-bold bg-stone-950/90 text-amber-400 border border-stone-700 backdrop-blur-md">
@@ -327,6 +334,10 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
                           <img
                             src={article.author.avatar}
                             alt={article.author.name}
+                            width={32}
+                            height={32}
+                            loading="lazy"
+                            decoding="async"
                             className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover border border-amber-500/30 shrink-0"
                           />
                           <span className="text-stone-300 font-semibold truncate">{article.author.name}</span>
@@ -407,9 +418,17 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
               </>
             )}
 
-            {/* In-Grid Simplified Readiness Calculator */}
-            <div id="readiness-calculator-section" className="my-8 sm:my-12">
-              <ReadinessCalculator />
+            {/* In-Grid Simplified Readiness Calculator (Code-Split Below the Fold) */}
+            <div id="readiness-calculator-section" className="my-8 sm:my-12 [content-visibility:auto] [contain-intrinsic-size:520px]">
+              <Suspense
+                fallback={
+                  <div className="p-6 rounded-2xl bg-stone-900 border border-stone-800 text-stone-400 font-mono text-xs text-center">
+                    Loading Interactive Readiness Calculator...
+                  </div>
+                }
+              >
+                <ReadinessCalculator />
+              </Suspense>
             </div>
           </div>
 
@@ -435,6 +454,10 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
                 <img
                   src={FOUNDER_AUTHOR.avatar}
                   alt={FOUNDER_AUTHOR.name}
+                  width={44}
+                  height={44}
+                  loading="lazy"
+                  decoding="async"
                   className="w-11 h-11 rounded-full border border-amber-500/40 shrink-0 bg-stone-900 p-0.5"
                 />
                 <div className="min-w-0 flex-1">

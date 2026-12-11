@@ -4693,8 +4693,8 @@ app.get('/google:code.html', (req, res) => {
   res.send(`google-site-verification: google${req.params.code}.html`);
 });
 
-// Serve static assets from public directory
-app.use(express.static(path.join(__dirname, 'public')));
+// Serve static assets from public directory with 1-day browser caching
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1d' }));
 
 /* ---------------- DYNAMIC HTML, SSR PRE-RENDERING & CANONICAL INJECTION ---------------- */
 
@@ -5327,6 +5327,31 @@ function safeSerializeJson(data: unknown): string {
     .replace(/\u2029/g, '\\u2029');
 }
 
+function optimizeUnsplashUrlServer(url: string, width: number, quality = 75): string {
+  if (!url || !url.includes('images.unsplash.com')) return url || '';
+  try {
+    const parsed = new URL(url);
+    parsed.searchParams.set('auto', 'format');
+    parsed.searchParams.set('fit', 'crop');
+    parsed.searchParams.set('fm', 'webp');
+    parsed.searchParams.set('w', String(width));
+    parsed.searchParams.set('q', String(quality));
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
+function buildHeroImagePreloadTag(rawUrl: string | undefined, sizes: string): string {
+  if (!rawUrl) return '';
+  if (rawUrl.includes('images.unsplash.com')) {
+    const href = optimizeUnsplashUrlServer(rawUrl, 800);
+    const srcset = `${optimizeUnsplashUrlServer(rawUrl, 480)} 480w, ${optimizeUnsplashUrlServer(rawUrl, 800)} 800w, ${optimizeUnsplashUrlServer(rawUrl, 1200)} 1200w`;
+    return `\n    <link rel="preload" as="image" href="${href.replace(/&/g, '&amp;')}" imagesrcset="${srcset.replace(/&/g, '&amp;')}" imagesizes="${sizes}" fetchpriority="high" />`;
+  }
+  return `\n    <link rel="preload" as="image" href="${rawUrl.replace(/"/g, '&quot;')}" fetchpriority="high" />`;
+}
+
 // Lightweight article feed metadata injected as window.__INITIAL_ARTICLES__ on public reader routes (P0.1)
 function getLightweightInitialArticles() {
   return ARTICLES_STORE.map((a: any) => ({
@@ -5341,10 +5366,10 @@ function getLightweightInitialArticles() {
     readingTime: a.readingTime || '10 min read',
     featuredImage: a.featuredImage || '',
     primaryKeyword: a.primaryKeyword || '',
-    author: a.author || {
-      name: 'Roger Sikes',
-      role: 'Founder & Lead Editor',
-      avatar: '/avatars/roger-sikes.svg'
+    author: {
+      name: a.author?.name || 'Roger Sikes',
+      role: a.author?.role || 'Founder & Lead Editor',
+      avatar: a.author?.avatar || '/avatars/roger-sikes.svg'
     },
     affiliateProducts: Array.isArray(a.affiliateProducts)
       ? a.affiliateProducts.map((p: any) => ({ asin: p.asin, name: p.name }))
@@ -5352,7 +5377,7 @@ function getLightweightInitialArticles() {
   }));
 }
 
-// Build server-side GSC verification and GA4/GTM head tags when real values are configured (P2.2)
+// Build server-side GSC verification and non-blocking deferred GA4/GTM head tags when real values are configured (P2.2)
 function buildServerAnalyticsHeadTags(): string {
   const tags: string[] = [];
   const gsc = (ANALYTICS_CONFIG.gscVerificationCode || '').trim();
@@ -5368,18 +5393,21 @@ function buildServerAnalyticsHeadTags(): string {
     tags.push(`\n    <meta name="google-site-verification" content="${safeGsc}" />`);
   }
 
-  if (isValidGa4) {
-    const safeGa4 = encodeURIComponent(ga4);
+  if (isValidGa4 || isValidGtm) {
+    const safeGa4 = isValidGa4 ? encodeURIComponent(ga4) : '';
+    const safeGtm = isValidGtm ? encodeURIComponent(gtm) : '';
+    const queueInit = isValidGa4
+      ? `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config',${safeSerializeJson(ga4)},{anonymize_ip:true});`
+      : `window.dataLayer=window.dataLayer||[];`;
     tags.push(
-      `\n    <script id="ga4-script" async src="https://www.googletagmanager.com/gtag/js?id=${safeGa4}"></script>` +
-      `\n    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config',${safeSerializeJson(ga4)},{anonymize_ip:true});</script>`
-    );
-  }
-
-  if (isValidGtm) {
-    const safeGtm = encodeURIComponent(gtm);
-    tags.push(
-      `\n    <script id="gtm-script">(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer',${safeSerializeJson(safeGtm)});</script>`
+      `\n    <script>window.__ANALYTICS_DEFERRED__=true;${queueInit}(function(){var done=false;function boot(){if(done)return;done=true;` +
+      (isValidGa4
+        ? `if(!document.getElementById('ga4-script')){var g=document.createElement('script');g.id='ga4-script';g.async=true;g.src='https://www.googletagmanager.com/gtag/js?id=${safeGa4}';document.head.appendChild(g);}`
+        : '') +
+      (isValidGtm
+        ? `if(!document.getElementById('gtm-script')){window.dataLayer.push({'gtm.start':Date.now(),event:'gtm.js'});var m=document.createElement('script');m.id='gtm-script';m.async=true;m.src='https://www.googletagmanager.com/gtm.js?id=${safeGtm}';document.head.appendChild(m);}`
+        : '') +
+      `}['pointerdown','scroll','keydown','touchstart'].forEach(function(e){window.addEventListener(e,boot,{once:true,passive:true});});window.addEventListener('load',function(){setTimeout(boot,3500);},{once:true});})();</script>`
     );
   }
 
@@ -5510,6 +5538,10 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
     description = `Practical guides and residential blueprints for ${catResult.catName} in suburban lots and urban fringe homesteads.`;
     ssrBodyHtml = catResult.html;
     injectInitialArticlesFeed = true;
+    const catHero = ARTICLES_STORE.find(a => a.category === catResult.catName) || ARTICLES_STORE[0];
+    if (catHero?.featuredImage) {
+      structuredDataScripts += buildHeroImagePreloadTag(catHero.featuredImage, '(max-width: 1024px) 100vw, 720px');
+    }
   } else if (cleanPath.startsWith('/admin') || cleanPath.startsWith('/console')) {
     canonicalUrl = `https://thesuburbanoutpost.com${cleanPath}`;
     title = 'Restricted Administration | The Suburban Outpost';
@@ -5560,7 +5592,10 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
         }
       }
     };
-    structuredDataScripts = `\n    <script type="application/ld+json">\n${safeSerializeJson(schemaWebsite)}\n    </script>`;
+    const homeHeroPreload = ARTICLES_STORE[0]?.featuredImage
+      ? buildHeroImagePreloadTag(ARTICLES_STORE[0].featuredImage, '(max-width: 1024px) 100vw, 720px')
+      : '';
+    structuredDataScripts = `${homeHeroPreload}\n    <script type="application/ld+json">\n${safeSerializeJson(schemaWebsite)}\n    </script>`;
   }
 
   // Inject lightweight window.__INITIAL_ARTICLES__ for zero-flicker, robots-resilient hydration on feed routes (P0.1)
@@ -5640,9 +5675,9 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve(__dirname, 'dist/index.html'));
 
   if (isProd) {
-    // In production, serve dist assets and public files (without hijacking index.html on /)
-    app.use('/assets', express.static(path.join(__dirname, 'dist/assets')));
-    app.use(express.static(path.join(__dirname, 'dist'), { index: false }));
+    // In production, serve Vite content-hashed assets with 1-year immutable browser caching
+    app.use('/assets', express.static(path.join(__dirname, 'dist/assets'), { maxAge: '1y', immutable: true }));
+    app.use(express.static(path.join(__dirname, 'dist'), { index: false, maxAge: '1d' }));
   }
 
   let vite: any = null;

@@ -6,10 +6,6 @@
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import { Header } from './components/Header';
 import { BlogHome } from './components/BlogHome';
-import { ArticleView } from './components/ArticleView';
-import { CalculatorsPage } from './components/CalculatorsPage';
-import { PolicyPage, POLICY_META, PolicySlug } from './components/PolicyPage';
-import { RebateCalculatorModal } from './components/RebateCalculatorModal';
 import { initAnalytics, trackPageView } from './analytics';
 import {
   Article,
@@ -20,9 +16,21 @@ import {
   AutomationLog,
   PipelineMetrics
 } from './types';
-import { parsePath, updatePageMeta, REVERSE_CATEGORY_MAP } from './routing';
+import { parsePath, updatePageMeta, REVERSE_CATEGORY_MAP, POLICY_META, PolicySlug } from './routing';
 
-// Code-split admin console, login, and analytics setup modal out of the public reader bundle (P3.1)
+// Code-split route views, modals, and admin console out of the initial homepage bundle
+const ArticleView = React.lazy(() =>
+  import('./components/ArticleView').then((m) => ({ default: m.ArticleView }))
+);
+const CalculatorsPage = React.lazy(() =>
+  import('./components/CalculatorsPage').then((m) => ({ default: m.CalculatorsPage }))
+);
+const PolicyPage = React.lazy(() =>
+  import('./components/PolicyPage').then((m) => ({ default: m.PolicyPage }))
+);
+const RebateCalculatorModal = React.lazy(() =>
+  import('./components/RebateCalculatorModal').then((m) => ({ default: m.RebateCalculatorModal }))
+);
 const EngineConsole = React.lazy(() =>
   import('./components/EngineConsole').then((m) => ({ default: m.EngineConsole }))
 );
@@ -115,7 +123,7 @@ export default function App() {
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [generatingProgress, setGeneratingProgress] = useState<string>('');
 
-  // Public-only article refresh (never overwrites SSR-hydrated articles with empty array on failure)
+  // Public-only article catalog refresh (only called when SSR feed wasn't hydrated)
   const loadPublicArticles = useCallback(async () => {
     try {
       const artRes = await fetch('/api/articles');
@@ -128,6 +136,28 @@ export default function App() {
     } catch (err) {
       console.warn('Public article refresh skipped, retaining SSR state', err);
     }
+  }, []);
+
+  // On-demand single article loader (~8 KB instead of 250 KB full vault)
+  const fetchArticleBySlug = useCallback(async (slugToFetch: string): Promise<Article | null> => {
+    try {
+      const res = await fetch(`/api/articles/${encodeURIComponent(slugToFetch)}`);
+      if (res.ok) {
+        const fullArticle = (await res.json()) as Article;
+        if (fullArticle && fullArticle.slug) {
+          setArticles((prev) => {
+            const exists = prev.some((a) => a.slug === fullArticle.slug);
+            return exists
+              ? prev.map((a) => (a.slug === fullArticle.slug ? fullArticle : a))
+              : [fullArticle, ...prev];
+          });
+          return fullArticle;
+        }
+      }
+    } catch (err) {
+      console.warn('Single article fetch failed', err);
+    }
+    return null;
   }, []);
 
   // Admin-only telemetry, keyword, GSC, GA4, and automation data fetch (P0.2)
@@ -174,9 +204,15 @@ export default function App() {
     }
   }, []);
 
-  // Public mount effect: hydrate articles cleanly and initialize analytics without hitting blocked admin endpoints
+  // Public mount effect: skip redundant /api/articles fetch when SSR already hydrated the feed
   useEffect(() => {
-    loadPublicArticles();
+    const hasHydratedFeed =
+      typeof window !== 'undefined' && Array.isArray((window as any).__INITIAL_ARTICLES__) && (window as any).__INITIAL_ARTICLES__.length > 0;
+    const hasHydratedSingle =
+      typeof window !== 'undefined' && Boolean((window as any).__INITIAL_ARTICLE__);
+    if (!hasHydratedFeed && !hasHydratedSingle) {
+      loadPublicArticles();
+    }
     initAnalytics();
     trackPageView(document.title || 'The Suburban Outpost | Suburban Off-Grid Living & Self-Reliance Guides', window.location.pathname || '/');
 
@@ -361,39 +397,51 @@ export default function App() {
     }
   };
 
-  // Resolve pending article slug when articles load, honoring any 301 redirects (P1.5: plural /articles/)
+  // Resolve pending article slug via lightweight single-article endpoint, honoring any 301 redirects (P1.5)
   useEffect(() => {
-    if (pendingSlug && articles.length > 0) {
-      const directMatch = articles.find((a) => a.slug === pendingSlug && a.contentMarkdown);
-      if (directMatch) {
-        setSelectedArticle(directMatch);
+    if (!pendingSlug) return;
+    let cancelled = false;
+
+    const directMatch = articles.find((a) => a.slug === pendingSlug && a.contentMarkdown);
+    if (directMatch) {
+      setSelectedArticle(directMatch);
+      setPendingSlug(null);
+      return;
+    }
+
+    (async () => {
+      const fetched = await fetchArticleBySlug(pendingSlug);
+      if (cancelled) return;
+      if (fetched) {
+        setSelectedArticle(fetched);
         setPendingSlug(null);
         return;
       }
 
-      fetch('/api/redirects')
-        .then((res) => res.json())
-        .then((data) => {
-          const rule = (data.redirects || []).find((r: any) => r.sourceSlug === pendingSlug);
-          const effectiveSlug = rule ? rule.targetSlug : pendingSlug;
-          if (rule && typeof window !== 'undefined') {
-            window.history.replaceState(null, '', `/articles/${effectiveSlug}`);
+      try {
+        const res = await fetch('/api/redirects');
+        if (!res.ok) return;
+        const data = await res.json();
+        const rule = (data.redirects || []).find((r: any) => r.sourceSlug === pendingSlug);
+        if (rule && rule.targetSlug) {
+          if (typeof window !== 'undefined') {
+            window.history.replaceState(null, '', `/articles/${rule.targetSlug}`);
           }
-          const found = articles.find((a) => a.slug === effectiveSlug);
-          if (found) {
-            setSelectedArticle(found);
+          const redirected = await fetchArticleBySlug(rule.targetSlug);
+          if (!cancelled && redirected) {
+            setSelectedArticle(redirected);
             setPendingSlug(null);
           }
-        })
-        .catch(() => {
-          const found = articles.find((a) => a.slug === pendingSlug);
-          if (found) {
-            setSelectedArticle(found);
-            setPendingSlug(null);
-          }
-        });
-    }
-  }, [articles, pendingSlug]);
+        }
+      } catch {
+        // Ignore redirect lookup errors
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [articles, pendingSlug, fetchArticleBySlug]);
 
   // Handle URL change & navigation
   const navigateTo = (path: string, options: { replace?: boolean } = {}) => {
@@ -415,36 +463,15 @@ export default function App() {
           setSelectedArticle(localArt);
           setPendingSlug(null);
         } else {
-          fetch('/api/redirects')
-            .then((r) => r.json())
-            .then((data) => {
-              const rule = (data.redirects || []).find((r: any) => r.sourceSlug === slugToCheck);
-              const effectiveSlug = rule ? rule.targetSlug : slugToCheck;
-              if (rule && typeof window !== 'undefined') {
-                window.history.replaceState(null, '', `/articles/${effectiveSlug}`);
-              }
-              const art = articles.find((a) => a.slug === effectiveSlug);
-              if (art && art.contentMarkdown) {
-                setSelectedArticle(art);
-                setPendingSlug(null);
-              } else {
-                setPendingSlug(effectiveSlug);
-              }
-            })
-            .catch(() => {
-              const art = articles.find((a) => a.slug === slugToCheck);
-              if (art) {
-                setSelectedArticle(art);
-                setPendingSlug(null);
-              } else {
-                setPendingSlug(slugToCheck);
-              }
-            });
+          setPendingSlug(slugToCheck);
         }
       } else {
         setSelectedArticle(null);
         setPendingSlug(null);
         setActiveCategory(route.category);
+        if (route.view === 'reader' && !route.modal && articles.length <= 1) {
+          loadPublicArticles();
+        }
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -492,7 +519,7 @@ export default function App() {
       setCurrentView(route.view);
       setActivePolicy(route.modal);
       if (route.articleSlug) {
-        const art = articles.find((a) => a.slug === route.articleSlug);
+        const art = articles.find((a) => a.slug === route.articleSlug && a.contentMarkdown);
         if (art) {
           setSelectedArticle(art);
           setPendingSlug(null);
@@ -503,12 +530,15 @@ export default function App() {
         setSelectedArticle(null);
         setPendingSlug(null);
         setActiveCategory(route.category);
+        if (route.view === 'reader' && !route.modal && articles.length <= 1) {
+          loadPublicArticles();
+        }
       }
     };
 
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [articles]);
+  }, [articles, loadPublicArticles]);
 
   // Synchronize document title, meta tags, and canonical links (verbatim parity with Express SSR)
   useEffect(() => {
@@ -607,10 +637,18 @@ export default function App() {
       {/* Main View Router */}
       <main>
         {currentView === 'calculators' ? (
-          <CalculatorsPage
-            onNavigateSlug={handleNavigateSlug}
-            onOpenRebateModal={() => setShowRebateModal(true)}
-          />
+          <Suspense
+            fallback={
+              <div className="min-h-[60vh] flex items-center justify-center text-stone-400 font-mono text-sm">
+                Loading engineering calculators...
+              </div>
+            }
+          >
+            <CalculatorsPage
+              onNavigateSlug={handleNavigateSlug}
+              onOpenRebateModal={() => setShowRebateModal(true)}
+            />
+          </Suspense>
         ) : currentView === 'console' ? (
           <Suspense
             fallback={
@@ -680,18 +718,34 @@ export default function App() {
             )}
           </Suspense>
         ) : activePolicy ? (
-          <PolicyPage
-            page={activePolicy}
-            onNavigateHome={navigateToHome}
-            onNavigateCalculators={navigateToCalculators}
-            onNavigatePolicy={(slug) => navigateToPolicy(slug)}
-          />
+          <Suspense
+            fallback={
+              <div className="min-h-[60vh] flex items-center justify-center text-stone-400 font-mono text-sm">
+                Loading publication policy...
+              </div>
+            }
+          >
+            <PolicyPage
+              page={activePolicy}
+              onNavigateHome={navigateToHome}
+              onNavigateCalculators={navigateToCalculators}
+              onNavigatePolicy={(slug) => navigateToPolicy(slug)}
+            />
+          </Suspense>
         ) : selectedArticle ? (
-          <ArticleView
-            article={selectedArticle}
-            onBack={navigateToHome}
-            onNavigateSlug={handleNavigateSlug}
-          />
+          <Suspense
+            fallback={
+              <div className="min-h-[60vh] flex items-center justify-center text-stone-400 font-mono text-sm">
+                Loading field dispatch...
+              </div>
+            }
+          >
+            <ArticleView
+              article={selectedArticle}
+              onBack={navigateToHome}
+              onNavigateSlug={handleNavigateSlug}
+            />
+          </Suspense>
         ) : (
           <BlogHome
             articles={articles}
@@ -892,12 +946,16 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* 30% Clean Energy Credit & Rebate Calculator Modal */}
-      <RebateCalculatorModal
-        isOpen={showRebateModal}
-        onClose={() => setShowRebateModal(false)}
-        amazonTag={automationConfig.amazonTag}
-      />
+      {/* Lazy-loaded 30% Clean Energy Credit & Rebate Calculator Modal */}
+      {showRebateModal && (
+        <Suspense fallback={null}>
+          <RebateCalculatorModal
+            isOpen={showRebateModal}
+            onClose={() => setShowRebateModal(false)}
+            amazonTag={automationConfig.amazonTag}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

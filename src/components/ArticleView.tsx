@@ -649,6 +649,9 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
               <img
                 src={authorAvatar}
                 alt={authorName}
+                width={32}
+                height={32}
+                decoding="async"
                 className="w-8 h-8 rounded-full object-cover border border-amber-500/40 shrink-0 bg-stone-900"
               />
               <div className="leading-tight">
@@ -676,6 +679,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
                 src={article.featuredImage}
                 alt={article.title}
                 category={article.category}
+                sizes="(max-width: 900px) 100vw, 840px"
                 className="w-full h-52 sm:h-72 md:h-[380px] object-cover"
               />
               {article.imageCaption && (
