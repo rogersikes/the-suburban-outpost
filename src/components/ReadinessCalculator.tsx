@@ -199,7 +199,7 @@ export const ReadinessCalculator: React.FC = () => {
           </div>
           <div>
             <div className="flex items-center space-x-2">
-              <span className="text-[10px] sm:text-xs font-mono font-bold uppercase tracking-wider text-amber-500">
+              <span className="text-[10px] sm:text-xs font-mono font-bold uppercase tracking-wider text-amber-400">
                 Interactive Engineering Widget
               </span>
             </div>
@@ -227,7 +227,7 @@ export const ReadinessCalculator: React.FC = () => {
                     ? 'bg-amber-500/20 border-amber-500/50 text-amber-300 font-bold'
                     : isCompleted
                       ? 'bg-stone-800/80 border-stone-700 text-emerald-400'
-                      : 'bg-stone-950 border-stone-850 text-stone-400 opacity-60'
+                      : 'bg-stone-950 border-stone-800 text-stone-300'
                 }`}
               >
                 {isCompleted ? (
@@ -317,7 +317,7 @@ export const ReadinessCalculator: React.FC = () => {
                     onClick={() => setOccupants(num)}
                     className={`flex-1 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
                       occupants === num 
-                        ? 'bg-amber-600 text-stone-950' 
+                        ? 'bg-amber-500 text-stone-950' 
                         : 'bg-stone-900 text-stone-300 hover:bg-stone-800'
                     }`}
                   >
@@ -325,7 +325,7 @@ export const ReadinessCalculator: React.FC = () => {
                   </button>
                 ))}
               </div>
-              <span className="text-[11px] text-stone-400 mt-2 block">
+              <span className="text-[11px] text-stone-300 mt-2 block">
                 Calculates drinking, cooking, and sanitation water demand.
               </span>
             </div>
@@ -346,7 +346,7 @@ export const ReadinessCalculator: React.FC = () => {
                     onClick={() => setSunlightHours(opt.val)}
                     className={`py-2 px-1 rounded-lg text-xs font-mono font-bold transition-all text-center ${
                       sunlightHours === opt.val 
-                        ? 'bg-amber-600 text-stone-950' 
+                        ? 'bg-amber-500 text-stone-950' 
                         : 'bg-stone-900 text-stone-300 hover:bg-stone-800'
                     }`}
                   >
@@ -354,7 +354,7 @@ export const ReadinessCalculator: React.FC = () => {
                   </button>
                 ))}
               </div>
-              <span className="text-[11px] text-stone-400 mt-2 block">
+              <span className="text-[11px] text-stone-300 mt-2 block">
                 Accounts for solar panel angle and regional sun hours.
               </span>
             </div>
@@ -368,7 +368,7 @@ export const ReadinessCalculator: React.FC = () => {
                 trackCalculatorAction('step_next', { from: 1, to: 2 });
                 setStep(2);
               }}
-              className="px-6 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold font-mono text-xs uppercase tracking-wider flex items-center space-x-2 transition-all shadow-lg active:scale-95"
+              className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold font-mono text-xs uppercase tracking-wider flex items-center space-x-2 transition-all shadow-lg active:scale-95"
             >
               <span>Next: Select Critical Loads</span>
               <ArrowRight className="w-4 h-4" />
@@ -437,11 +437,11 @@ export const ReadinessCalculator: React.FC = () => {
                     className={`p-3.5 sm:p-4 rounded-xl border cursor-pointer transition-all flex items-start space-x-3 ${
                       isSelected
                         ? 'bg-amber-950/20 border-amber-500/60 shadow-md ring-1 ring-amber-500/30'
-                        : 'bg-stone-950 border-stone-800 hover:border-stone-700 opacity-75'
+                        : 'bg-stone-950 border-stone-800 hover:border-stone-700'
                     }`}
                   >
                     <div className={`p-2 rounded-lg shrink-0 ${
-                      isSelected ? 'bg-amber-500/20 text-amber-400' : 'bg-stone-900 text-stone-500'
+                      isSelected ? 'bg-amber-500/20 text-amber-400' : 'bg-stone-900 text-stone-400'
                     }`}>
                       <Icon className="w-4 h-4" />
                     </div>
@@ -496,7 +496,7 @@ export const ReadinessCalculator: React.FC = () => {
                 trackCalculatorAction('step_next', { from: 2, to: 3 });
                 setStep(3);
               }}
-              className="px-6 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold font-mono text-xs uppercase tracking-wider flex items-center space-x-2 transition-all shadow-lg active:scale-95"
+              className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold font-mono text-xs uppercase tracking-wider flex items-center space-x-2 transition-all shadow-lg active:scale-95"
             >
               <span>Next: Water & Thermal Strategy</span>
               <ArrowRight className="w-4 h-4" />
@@ -683,7 +683,7 @@ export const ReadinessCalculator: React.FC = () => {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 text-xs font-mono font-bold flex items-center space-x-1.5 transition-colors shadow-md"
+                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-mono font-bold flex items-center space-x-1.5 transition-colors shadow-md"
                 title="Print or Save PDF Blueprint"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -851,7 +851,7 @@ export const ReadinessCalculator: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-2 text-[10px] font-mono text-stone-500">
+              <div className="pt-2 text-[11px] font-mono text-stone-300">
                 Purchases through these links support The Suburban Outpost research homestead.
               </div>
             </div>

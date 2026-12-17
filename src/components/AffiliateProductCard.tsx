@@ -248,7 +248,7 @@ export const AffiliateProductCard: React.FC<AffiliateProductCardProps> = ({
             <Star className="w-3.5 h-3.5 fill-amber-400 mr-1" />
             <span>{product.rating ? `${product.rating} / 5.0` : 'Top Rated'}</span>
           </div>
-          <span className="text-stone-600">•</span>
+          <span aria-hidden="true" className="text-stone-400">•</span>
           <a
             href={directUrl}
             target={AMAZON_LINK_ATTRIBUTES.target}
@@ -273,7 +273,7 @@ export const AffiliateProductCard: React.FC<AffiliateProductCardProps> = ({
               <CheckCircle2 className="w-3 h-3 text-emerald-400" />
               <span>Availability: In Stock on Amazon</span>
             </span>
-            <span className="text-stone-600">•</span>
+            <span aria-hidden="true" className="text-stone-400">•</span>
             <span className="text-amber-400 font-mono text-[11px]">Prime Delivery Available</span>
           </div>
         </div>
@@ -350,7 +350,7 @@ export const AffiliateProductCard: React.FC<AffiliateProductCardProps> = ({
               target={AMAZON_LINK_ATTRIBUTES.target}
               rel={AMAZON_LINK_ATTRIBUTES.rel}
               onClick={handleAmazonClick}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-bold text-xs uppercase tracking-wider flex items-center justify-center space-x-2 shadow-lg shadow-amber-950/60 transition-all active:scale-95 text-center"
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-stone-950 font-bold text-xs uppercase tracking-wider flex items-center justify-center space-x-2 shadow-lg shadow-amber-950/60 transition-all active:scale-95 text-center"
             >
               <span>Check Current Price on Amazon</span>
               <ExternalLink className="w-3.5 h-3.5" />

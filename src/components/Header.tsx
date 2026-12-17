@@ -63,7 +63,7 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="flex items-center text-emerald-400 font-semibold truncate">
               thesuburbanoutpost.com
             </span>
-            <span className="hidden sm:inline-block text-stone-600">|</span>
+            <span aria-hidden="true" className="hidden sm:inline-block text-stone-500">|</span>
             <a
               href="/calculators"
               onClick={(e) => {
@@ -75,7 +75,7 @@ export const Header: React.FC<HeaderProps> = ({
               <Calculator className="w-3.5 h-3.5 text-amber-400" />
               <span>Interactive Sizing Calculators</span>
             </a>
-            <span className="hidden md:inline-block text-stone-600">|</span>
+            <span aria-hidden="true" className="hidden md:inline-block text-stone-500">|</span>
             <button
               onClick={() => window.dispatchEvent(new CustomEvent('open-rebate-calculator'))}
               className="hidden md:flex items-center space-x-1.5 text-stone-300 hover:text-amber-300 font-semibold transition-colors cursor-pointer"
@@ -86,10 +86,10 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           <div className="flex items-center space-x-2 text-[11px] sm:text-xs">
-            <span className="text-stone-400 hidden sm:inline">
+            <span className="text-stone-300 hidden sm:inline">
               Suburban Off-Grid &amp; Self-Reliance Field Guides
             </span>
-            <span className="text-amber-500/90 font-mono font-semibold sm:hidden">
+            <span className="text-amber-400 font-mono font-semibold sm:hidden">
               EST. 2026
             </span>
           </div>
@@ -134,10 +134,11 @@ export const Header: React.FC<HeaderProps> = ({
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
           <input
             type="text"
+            aria-label="Search guides"
             placeholder="Search guides (solar, rainwater, HOA)..."
             value={searchQuery}
             onChange={(e) => onSearch(e.target.value)}
-            className="w-full bg-stone-900 text-stone-100 pl-10 pr-4 py-2 text-sm rounded-xl border border-stone-800 focus:outline-none focus:border-amber-500 placeholder-stone-500 transition-colors shadow-inner"
+            className="w-full bg-stone-900 text-stone-100 pl-10 pr-4 py-2 text-sm rounded-xl border border-stone-800 focus:outline-none focus:border-amber-500 placeholder-stone-400 transition-colors shadow-inner"
           />
         </div>
 
@@ -148,7 +149,7 @@ export const Header: React.FC<HeaderProps> = ({
             aria-label="Toggle search"
             className={`p-2.5 rounded-xl border transition-colors ${
               mobileSearchOpen || searchQuery 
-                ? 'bg-amber-600 text-stone-950 border-amber-500' 
+                ? 'bg-amber-500 text-stone-950 border-amber-400' 
                 : 'bg-stone-900 border-stone-800 text-stone-300 hover:text-white'
             }`}
           >
@@ -172,10 +173,11 @@ export const Header: React.FC<HeaderProps> = ({
             <input
               type="text"
               autoFocus
+              aria-label="Search guides"
               placeholder="Search solar, cisterns, zoning..."
               value={searchQuery}
               onChange={(e) => onSearch(e.target.value)}
-              className="w-full bg-stone-950 text-stone-100 pl-9 pr-3 py-2 text-sm rounded-lg border border-stone-700 focus:outline-none focus:border-amber-500 placeholder-stone-500"
+              className="w-full bg-stone-950 text-stone-100 pl-9 pr-3 py-2 text-sm rounded-lg border border-stone-700 focus:outline-none focus:border-amber-500 placeholder-stone-400"
             />
           </div>
           {searchQuery && (
@@ -210,7 +212,7 @@ export const Header: React.FC<HeaderProps> = ({
                   }}
                   className={`flex items-center justify-between px-3.5 py-3 rounded-xl text-base font-semibold transition-all ${
                     isSelected
-                      ? 'bg-amber-600 text-stone-950 shadow-md font-bold'
+                      ? 'bg-amber-500 text-stone-950 shadow-md font-bold'
                       : 'bg-stone-900 text-stone-200 hover:bg-stone-800 active:bg-stone-800'
                   }`}
                 >
@@ -230,7 +232,7 @@ export const Header: React.FC<HeaderProps> = ({
                 setMobileMenuOpen(false);
                 window.dispatchEvent(new CustomEvent('open-rebate-calculator'));
               }}
-              className="w-full flex items-center justify-center space-x-2 py-3 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold text-sm shadow-md"
+              className="w-full flex items-center justify-center space-x-2 py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-sm shadow-md"
             >
               <Calculator className="w-4 h-4" />
               <span>30% Clean Energy Rebate Calculator</span>

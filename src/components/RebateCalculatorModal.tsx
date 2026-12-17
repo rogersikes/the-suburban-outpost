@@ -206,7 +206,7 @@ export const RebateCalculatorModal: React.FC<RebateCalculatorModalProps> = ({
                         : 'bg-stone-950 border-stone-800 hover:border-stone-700 text-stone-400'
                     }`}
                   >
-                    <Icon className={`w-5 h-5 mb-1.5 ${isSelected ? 'text-amber-400' : 'text-stone-500'}`} />
+                    <Icon className={`w-5 h-5 mb-1.5 ${isSelected ? 'text-amber-400' : 'text-stone-400'}`} />
                     <div className={`font-semibold text-xs leading-tight ${isSelected ? 'text-stone-100' : 'text-stone-300'}`}>
                       {cfg.name.split(' (')[0]}
                     </div>
@@ -226,7 +226,7 @@ export const RebateCalculatorModal: React.FC<RebateCalculatorModalProps> = ({
                 <label className="text-xs font-mono text-stone-300 font-bold block">
                   2. Estimated Total System Hardware & Installation Cost:
                 </label>
-                <span className="text-[11px] text-stone-500">
+                <span className="text-[11px] text-stone-300">
                   Governed by {currentCfg.law}
                 </span>
               </div>
@@ -288,7 +288,7 @@ export const RebateCalculatorModal: React.FC<RebateCalculatorModalProps> = ({
                 <div className="text-lg font-mono font-bold text-emerald-300 mt-1">
                   -${federalCredit.toLocaleString()}
                 </div>
-                <span className="text-[9px] font-mono text-emerald-500 block">
+                <span className="text-[10px] font-mono text-emerald-300 block">
                   {currentCfg.cap ? '30% (Capped)' : currentCfg.federalRate > 0 ? '30% Uncapped' : 'N/A'}
                 </span>
               </div>
@@ -298,7 +298,7 @@ export const RebateCalculatorModal: React.FC<RebateCalculatorModalProps> = ({
                 <div className="text-lg font-mono font-bold text-sky-300 mt-1">
                   -${stateRebate.toLocaleString()}
                 </div>
-                <span className="text-[9px] font-mono text-sky-500 block">Estimated</span>
+                <span className="text-[10px] font-mono text-sky-300 block">Estimated</span>
               </div>
 
               <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/40">
@@ -306,7 +306,7 @@ export const RebateCalculatorModal: React.FC<RebateCalculatorModalProps> = ({
                 <div className="text-xl font-mono font-black text-amber-300 mt-1">
                   ${netOutOfPocket.toLocaleString()}
                 </div>
-                <span className="text-[9px] font-mono text-amber-500 block">
+                <span className="text-[10px] font-mono text-amber-300 block">
                   Save ${(federalCredit + stateRebate).toLocaleString()}
                 </span>
               </div>
@@ -333,7 +333,7 @@ export const RebateCalculatorModal: React.FC<RebateCalculatorModalProps> = ({
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                 <span>Field-Tested Products Qualifying for this Credit</span>
               </label>
-              <span className="text-[11px] font-mono text-stone-500">
+              <span className="text-[11px] font-mono text-stone-300">
                 Verified with Tag: <code className="text-amber-400">{amazonTag}</code>
               </span>
             </div>
@@ -353,7 +353,7 @@ export const RebateCalculatorModal: React.FC<RebateCalculatorModalProps> = ({
                           Tax Credit Eligible
                         </span>
                       </div>
-                      <p className="text-xs text-stone-400 mt-1.5 leading-relaxed">
+                      <p className="text-xs text-stone-300 mt-1.5 leading-relaxed">
                         {p.desc}
                       </p>
                     </div>
@@ -363,7 +363,7 @@ export const RebateCalculatorModal: React.FC<RebateCalculatorModalProps> = ({
                         href={searchFallbackLink}
                         target={AMAZON_LINK_ATTRIBUTES.target}
                         rel={AMAZON_LINK_ATTRIBUTES.rel}
-                        className="text-[11px] font-mono text-stone-400 hover:text-stone-200 underline"
+                        className="text-[11px] font-mono text-stone-300 hover:text-stone-100 underline"
                       >
                         Search Models
                       </a>
@@ -372,7 +372,7 @@ export const RebateCalculatorModal: React.FC<RebateCalculatorModalProps> = ({
                         href={directLink}
                         target={AMAZON_LINK_ATTRIBUTES.target}
                         rel={AMAZON_LINK_ATTRIBUTES.rel}
-                        className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold font-mono text-xs flex items-center space-x-1 transition-colors shadow-sm"
+                        className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold font-mono text-xs flex items-center space-x-1 transition-colors shadow-sm"
                       >
                         <span>Check Price on Amazon</span>
                         <ExternalLink className="w-3 h-3" />
@@ -385,7 +385,7 @@ export const RebateCalculatorModal: React.FC<RebateCalculatorModalProps> = ({
           </div>
 
           {/* Legal / IRS Disclaimer */}
-          <p className="text-[11px] text-stone-500 leading-relaxed font-mono">
+          <p className="text-[11px] text-stone-300 leading-relaxed font-mono">
             * Disclaimer: Tax credit calculations are provided for residential planning estimates under IRS Form 5695 (Residential Energy Credits) and the Inflation Reduction Act of 2022. Consult your CPA or certified tax professional for individual eligibility determinations.
           </p>
         </div>
@@ -394,7 +394,7 @@ export const RebateCalculatorModal: React.FC<RebateCalculatorModalProps> = ({
         <div className="p-4 bg-stone-950 border-t border-stone-800 flex items-center justify-between">
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-mono font-semibold transition-colors"
+            className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-mono font-semibold transition-colors"
           >
             Close Calculator
           </button>
@@ -405,7 +405,7 @@ export const RebateCalculatorModal: React.FC<RebateCalculatorModalProps> = ({
               const el = document.getElementById('readiness-calculator-section');
               if (el) el.scrollIntoView({ behavior: 'smooth' });
             }}
-            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 text-xs font-bold font-mono flex items-center space-x-1.5 transition-colors shadow-md"
+            className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold font-mono flex items-center space-x-1.5 transition-colors shadow-md"
           >
             <span>Open System Readiness Audit</span>
             <ArrowRight className="w-3.5 h-3.5" />

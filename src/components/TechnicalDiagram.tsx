@@ -423,7 +423,7 @@ export const TechnicalDiagram: React.FC<TechnicalDiagramProps> = ({
                 <div>
                   <div className="text-[9px] uppercase font-mono text-amber-400 font-bold tracking-wider mb-1 flex items-center justify-between">
                     <span>{stage.label}</span>
-                    <span className="text-stone-500 font-normal">#{idx + 1}</span>
+                    <span className="text-stone-300 font-normal">#{idx + 1}</span>
                   </div>
                   <div className="font-semibold text-stone-100 text-xs leading-snug">
                     {stage.name}
@@ -434,7 +434,7 @@ export const TechnicalDiagram: React.FC<TechnicalDiagramProps> = ({
                   <div className="text-[10px] text-stone-300 font-mono font-medium truncate">
                     {stage.specs}
                   </div>
-                  <div className="text-[10px] text-stone-500 truncate mt-0.5">
+                  <div className="text-[10px] text-stone-300 truncate mt-0.5">
                     {stage.sub}
                   </div>
                 </div>

@@ -181,18 +181,19 @@ export const NewsletterSignupCard: React.FC<NewsletterSignupCardProps> = ({
             <div className="relative">
               <input
                 type="email"
+                aria-label="Email address"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="homesteader@outpost.com"
                 disabled={status === 'loading'}
-                className="w-full bg-stone-950 text-stone-100 px-4 py-3 rounded-xl border border-stone-800 text-xs sm:text-sm focus:outline-none focus:border-amber-500 placeholder-stone-500 font-mono"
+                className="w-full bg-stone-950 text-stone-100 px-4 py-3 rounded-xl border border-stone-800 text-xs sm:text-sm focus:outline-none focus:border-amber-500 placeholder-stone-400 font-mono"
               />
             </div>
 
             <button
               type="submit"
               disabled={status === 'loading'}
-              className="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold text-xs sm:text-sm uppercase tracking-wider transition-all shadow-md flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+              className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs sm:text-sm uppercase tracking-wider transition-all shadow-md flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
             >
               {status === 'loading' ? (
                 <>
@@ -213,7 +214,7 @@ export const NewsletterSignupCard: React.FC<NewsletterSignupCardProps> = ({
               </p>
             )}
 
-            <span className="text-[11px] text-stone-400 block text-center font-mono">
+            <span className="text-[11px] text-stone-300 block text-center font-mono">
               Zero spam. Direct companion PDF delivered on signup.
             </span>
           </form>
@@ -244,16 +245,17 @@ export const NewsletterSignupCard: React.FC<NewsletterSignupCardProps> = ({
       <form onSubmit={handleSubmit} className="mt-3.5 space-y-2">
         <input
           type="email"
+          aria-label="Email address"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="homesteader@outpost.com"
           disabled={status === 'loading'}
-          className="w-full bg-stone-950 text-stone-100 px-3.5 py-2.5 rounded-xl border border-stone-800 text-xs sm:text-sm focus:outline-none focus:border-amber-500 placeholder-stone-500 font-mono"
+          className="w-full bg-stone-950 text-stone-100 px-3.5 py-2.5 rounded-xl border border-stone-800 text-xs sm:text-sm focus:outline-none focus:border-amber-500 placeholder-stone-400 font-mono"
         />
         <button
           type="submit"
           disabled={status === 'loading'}
-          className="w-full py-2.5 sm:py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold text-xs sm:text-sm uppercase tracking-wider transition-colors shadow-md flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+          className="w-full py-2.5 sm:py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs sm:text-sm uppercase tracking-wider transition-colors shadow-md flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
         >
           {status === 'loading' ? (
             <>
@@ -272,7 +274,7 @@ export const NewsletterSignupCard: React.FC<NewsletterSignupCardProps> = ({
         </p>
       )}
 
-      <span className="text-[11px] text-stone-400 mt-2.5 block text-center font-mono">
+      <span className="text-[11px] text-stone-300 mt-2.5 block text-center font-mono">
         Zero spam. Free PDF solar sizing schematics upon signup.
       </span>
     </div>

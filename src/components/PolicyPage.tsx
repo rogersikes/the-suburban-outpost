@@ -60,7 +60,7 @@ export const PolicyPage: React.FC<PolicyPageProps> = ({
           {page === 'about' && (
             <>
               <header className="mb-8 border-b border-stone-800 pb-6">
-                <div className="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">
+                <div className="text-xs font-mono text-amber-400 uppercase tracking-wider mb-2">
                   About This Publication
                 </div>
                 <h1 className="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">
@@ -178,7 +178,7 @@ export const PolicyPage: React.FC<PolicyPageProps> = ({
           {page === 'affiliate' && (
             <>
               <header className="mb-8 border-b border-stone-800 pb-6">
-                <div className="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">
+                <div className="text-xs font-mono text-amber-400 uppercase tracking-wider mb-2">
                   FTC 16 CFR &sect; 255 &bull; Monetization Disclosure
                 </div>
                 <h1 className="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">
@@ -277,7 +277,7 @@ export const PolicyPage: React.FC<PolicyPageProps> = ({
           {page === 'contact' && (
             <>
               <header className="mb-8 border-b border-stone-800 pb-6">
-                <div className="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">
+                <div className="text-xs font-mono text-amber-400 uppercase tracking-wider mb-2">
                   Direct Communications &bull; Inquiries &amp; Support
                 </div>
                 <h1 className="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">
@@ -406,7 +406,7 @@ export const PolicyPage: React.FC<PolicyPageProps> = ({
                 e.preventDefault();
                 onNavigateHome();
               }}
-              className="ml-auto inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-amber-600 text-stone-950 font-bold hover:bg-amber-500 transition-colors"
+              className="ml-auto inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-amber-500 text-stone-950 font-bold hover:bg-amber-400 transition-colors"
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>Browse All Guides</span>

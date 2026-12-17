@@ -183,14 +183,14 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
             {/* Hero Text */}
             <div className="lg:col-span-5 p-4 sm:p-7 lg:p-10 flex flex-col justify-between">
               <div>
-                <div className="flex items-center space-x-2.5 text-xs sm:text-sm font-mono text-stone-400 mb-2 sm:mb-3">
+                <div className="flex items-center space-x-2.5 text-xs sm:text-sm font-mono text-stone-300 mb-2 sm:mb-3">
                   <span className="flex items-center space-x-1">
-                    <Calendar className="w-3.5 h-3.5 text-stone-500" />
+                    <Calendar className="w-3.5 h-3.5 text-stone-400" />
                     <span>{heroArticle.publishedAt}</span>
                   </span>
-                  <span>•</span>
+                  <span aria-hidden="true" className="text-stone-400">•</span>
                   <span className="flex items-center space-x-1">
-                    <Clock className="w-3.5 h-3.5 text-stone-500" />
+                    <Clock className="w-3.5 h-3.5 text-stone-400" />
                     <span>{heroArticle.readingTime}</span>
                   </span>
                 </div>
@@ -231,7 +231,7 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
                   </div>
                 </div>
 
-                <span className="px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl bg-amber-600 group-hover:bg-amber-500 text-stone-950 font-bold text-xs sm:text-sm flex items-center space-x-1.5 transition-all shadow-md shrink-0">
+                <span className="px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl bg-amber-500 group-hover:bg-amber-400 text-stone-950 font-bold text-xs sm:text-sm flex items-center space-x-1.5 transition-all shadow-md shrink-0">
                   <span>Read Guide</span>
                   <ChevronRight className="w-4 h-4" />
                 </span>
@@ -250,19 +250,19 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
                   {selectedCategory === 'All Dispatches' ? 'Latest Outpost Dispatches' : selectedCategory}
                 </h3>
                 {totalPages > 1 && (
-                  <span className="text-[11px] font-mono text-amber-500/90 block mt-0.5">
+                  <span className="text-[11px] font-mono text-amber-400 block mt-0.5">
                     Page {validCurrentPage} of {totalPages} • {ARTICLES_PER_PAGE} guides per page
                   </span>
                 )}
               </div>
-              <span className="text-xs sm:text-sm font-mono text-stone-400">
+              <span className="text-xs sm:text-sm font-mono text-stone-300">
                 {filteredArticles.length} Guides Total
               </span>
             </div>
 
             {filteredArticles.length === 0 ? (
               <div className="text-center py-12 sm:py-16 bg-stone-900/50 rounded-2xl border border-stone-800 px-4">
-                <BookOpen className="w-10 h-10 text-stone-600 mx-auto mb-3" />
+                <BookOpen className="w-10 h-10 text-stone-400 mx-auto mb-3" />
                 <h4 className="text-lg sm:text-xl font-bold text-stone-200">No articles found in this filter</h4>
                 <p className="text-sm text-stone-400 mt-2">
                   Try searching for another keyword or return to All Dispatches.
@@ -379,7 +379,7 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
                       {getPageNumbers(validCurrentPage, totalPages).map((p, idx) => {
                         if (p === '...') {
                           return (
-                            <span key={`ellipsis-${idx}`} className="px-1.5 py-1 text-stone-500 font-mono text-xs">
+                            <span key={`ellipsis-${idx}`} className="px-1.5 py-1 text-stone-300 font-mono text-xs">
                               ...
                             </span>
                           );
@@ -392,7 +392,7 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
                             onClick={() => handlePageChange(pageNum)}
                             className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
                               isActive
-                                ? 'bg-amber-600 text-stone-950 shadow-md shadow-amber-900/40 scale-105'
+                                ? 'bg-amber-500 text-stone-950 shadow-md shadow-amber-900/40 scale-105'
                                 : 'bg-stone-900 border border-stone-800 text-stone-300 hover:text-amber-400 hover:border-amber-500/50'
                             }`}
                             aria-current={isActive ? 'page' : undefined}
@@ -441,11 +441,11 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
                   <h4 className="font-serif font-bold text-stone-100 text-base leading-tight">
                     Editorial Desk
                   </h4>
-                  <div className="text-[11px] font-mono text-amber-500">
+                  <div className="text-[11px] font-mono text-amber-400">
                     Independent Residential Research
                   </div>
                 </div>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-semibold">
+                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold">
                   Verified Codes
                 </span>
               </div>

@@ -431,7 +431,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
                 <Terminal className="w-3.5 h-3.5" />
                 <span className="font-semibold tracking-wide">System Schematic</span>
               </div>
-              <span className="text-[11px] text-stone-500 font-mono">Reference Diagram</span>
+              <span className="text-[11px] text-stone-300 font-mono">Reference Diagram</span>
             </div>
             <pre className="font-mono text-xs sm:text-sm text-amber-200/95 leading-relaxed overflow-x-auto whitespace-pre">
               <code>{block.content}</code>
@@ -625,11 +625,11 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
 
         {/* Editorial Header — Clean Unboxed Metadata, Balanced Headline, Compact Byline */}
         <header className="pb-4 sm:pb-5 mb-5 sm:mb-7 border-b border-stone-800">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-stone-400 mb-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-stone-300 mb-2">
             <span className="text-amber-400 font-semibold">{article.category}</span>
-            <span aria-hidden="true" className="text-stone-600">&middot;</span>
+            <span aria-hidden="true" className="text-stone-400">&middot;</span>
             <span className="tabular-nums">{article.readingTime}</span>
-            <span aria-hidden="true" className="text-stone-600">&middot;</span>
+            <span aria-hidden="true" className="text-stone-400">&middot;</span>
             <span className="tabular-nums">Updated {article.updatedAt || article.publishedAt}</span>
           </div>
 
@@ -644,7 +644,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
           )}
 
           {/* Compact Single-Row Author Byline & Subtle Inline Affiliate Disclosure */}
-          <div className="mt-3.5 sm:mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-stone-400">
+          <div className="mt-3.5 sm:mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-stone-300">
             <div className="flex items-center space-x-2.5">
               <img
                 src={authorAvatar}
@@ -656,11 +656,11 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
               />
               <div className="leading-tight">
                 <span className="font-semibold text-stone-100">{authorName}</span>
-                <span className="text-stone-500 mx-1.5">&middot;</span>
+                <span aria-hidden="true" className="text-stone-400 mx-1.5">&middot;</span>
                 <span>{authorRole}</span>
               </div>
             </div>
-            <p className="text-[11px] text-stone-500 font-sans">
+            <p className="text-[11px] text-stone-300 font-sans">
               Reader-supported: as an Amazon Associate, we earn from qualifying purchases.
             </p>
           </div>
@@ -789,7 +789,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
           />
           <div className="text-center sm:text-left flex-1">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-              <span className="text-[11px] font-mono text-amber-500 font-semibold uppercase tracking-wider">
+              <span className="text-[11px] font-mono text-amber-400 font-semibold uppercase tracking-wider">
                 Field Author & Technical Lead
               </span>
               {authorCredentials && (

@@ -4938,8 +4938,8 @@ function wrapWithSsrShell(innerHtml: string): string {
             <a href="/contact" class="hover:text-amber-400">Contact</a>
             <a href="/terms" class="hover:text-amber-400">Terms &amp; Disclaimers</a>
           </div>
-          <p class="text-stone-500 max-w-xl mx-auto">The Suburban Outpost publishes practical off-grid backup power, rainwater catchment, and residential resilience guides for suburban and urban fringe homes.</p>
-          <p class="text-stone-600 font-mono">&copy; ${new Date().getFullYear()} The Suburban Outpost. All rights reserved.</p>
+          <p class="text-stone-300 max-w-xl mx-auto">The Suburban Outpost publishes practical off-grid backup power, rainwater catchment, and residential resilience guides for suburban and urban fringe homes.</p>
+          <p class="text-stone-300 font-mono">&copy; ${new Date().getFullYear()} The Suburban Outpost. All rights reserved.</p>
         </div>
       </footer>
     </div>

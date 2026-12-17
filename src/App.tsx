@@ -926,14 +926,14 @@ export default function App() {
               Contact Us
             </a>
           </nav>
-          <span className="text-[10px] sm:text-[11px] text-stone-500">
+          <span className="text-[11px] text-stone-300">
             Publisher: The Suburban Outpost Field Media Group
           </span>
         </div>
 
-        <div className="max-w-7xl mx-auto mt-4 sm:mt-6 pt-3 sm:pt-4 border-t border-stone-800/80 text-[11px] sm:text-xs text-stone-500 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3">
+        <div className="max-w-7xl mx-auto mt-4 sm:mt-6 pt-3 sm:pt-4 border-t border-stone-800/80 text-[11px] sm:text-xs text-stone-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3">
           <span>&copy; {new Date().getFullYear()} The Suburban Outpost. All rights reserved.</span>
-          <span className="text-stone-400 text-left sm:text-right text-[10px] sm:text-[11px]">
+          <span className="text-stone-300 text-left sm:text-right text-[11px]">
             The Suburban Outpost participates in the Amazon Services LLC Associates Program.
           </span>
         </div>
