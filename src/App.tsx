@@ -106,7 +106,7 @@ export default function App() {
     autopilotEnabled: true,
     publishFrequency: '2 articles / week',
     targetWordCount: 2200,
-    amazonTag: 'thesuburbanoutpost-20',
+    amazonTag: 'thesuburban0b-20',
     minSearchVolume: 2000,
     maxKeywordDifficulty: 45,
     includeAffiliateModules: true,

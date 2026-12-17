@@ -7,7 +7,11 @@ export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],
     define: {
-      'process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG': JSON.stringify(process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG || 'thesuburbanoutpost-20'),
+      'process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG': JSON.stringify(
+        process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG && process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG !== 'thesuburbanoutpost-20'
+          ? process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG
+          : 'thesuburban0b-20'
+      ),
     },
     resolve: {
       alias: {

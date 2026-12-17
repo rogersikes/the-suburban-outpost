@@ -132,7 +132,7 @@ export const EngineConsole: React.FC<EngineConsoleProps> = ({
   const [isDfsConnected, setIsDfsConnected] = useState(false);
 
   // Amazon Associates Tag State
-  const [amazonTagInput, setAmazonTagInput] = useState(automationConfig.amazonTag || 'thesuburbanoutpost-20');
+  const [amazonTagInput, setAmazonTagInput] = useState(automationConfig.amazonTag || 'thesuburban0b-20');
   const [isSavingTag, setIsSavingTag] = useState(false);
   const [tagSaveStatus, setTagSaveStatus] = useState<string | null>(null);
 
@@ -2222,7 +2222,7 @@ export const EngineConsole: React.FC<EngineConsoleProps> = ({
               <div className="p-5 rounded-2xl bg-stone-900 border border-stone-800">
                 <span className="text-xs font-mono text-stone-400 uppercase">Amazon Associates Tag</span>
                 <div className="text-2xl font-bold font-mono text-amber-400 mt-1 truncate">
-                  {automationConfig.amazonTag || 'thesuburbanoutpost-20'}
+                  {automationConfig.amazonTag || 'thesuburban0b-20'}
                 </div>
                 <p className="text-[11px] text-stone-500 mt-2 font-mono">
                   Applied to all canonical /dp/ URLs
@@ -2453,8 +2453,8 @@ export const EngineConsole: React.FC<EngineConsoleProps> = ({
                       <td className="py-2 px-3 text-stone-400 text-[10px]">Today (Auto-Verified)</td>
                     </tr>
                     <tr>
-                      <td className="py-2 px-3 text-amber-400 font-bold">B002K3H6Z0</td>
-                      <td className="py-2 px-3 font-sans font-medium text-stone-100">Nature's Head Waterless Composting Toilet</td>
+                      <td className="py-2 px-3 text-amber-400 font-bold">B009Z7EKIC</td>
+                      <td className="py-2 px-3 font-sans font-medium text-stone-100">Nature's Head Self-Contained Composting Toilet</td>
                       <td className="py-2 px-3"><span className="text-[10px] bg-emerald-950 text-emerald-300 px-2 py-0.5 rounded border border-emerald-800 font-mono">Price Stripped (Live CTA)</span></td>
                       <td className="py-2 px-3"><span className="text-[10px] bg-stone-850 text-stone-300 px-2 py-0.5 rounded border border-stone-700">In Stock</span></td>
                       <td className="py-2 px-3 text-stone-400 text-[10px]">Today (Auto-Verified)</td>

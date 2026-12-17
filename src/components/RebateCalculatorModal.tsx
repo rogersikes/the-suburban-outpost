@@ -25,7 +25,7 @@ type SystemType = 'solar_battery' | 'standalone_battery' | 'wood_stove' | 'rainw
 export const RebateCalculatorModal: React.FC<RebateCalculatorModalProps> = ({
   isOpen,
   onClose,
-  amazonTag = "thesuburbanoutpost-20"
+  amazonTag = "thesuburban0b-20"
 }) => {
   if (!isOpen) return null;
 

@@ -3,6 +3,8 @@
  * Integration Utility for The Suburban Outpost.
  */
 
+import { getAmazonAffiliateTag } from './amazon';
+
 export interface AnalyticsConfig {
   ga4MeasurementId: string;
   gtmContainerId: string;
@@ -207,7 +209,7 @@ export function trackAffiliateClick(asin: string, productName: string, articleSl
     product_name: productName,
     article_slug: articleSlug,
     price: price || 'N/A',
-    associate_tag: 'thesuburbanoutpost-20'
+    associate_tag: getAmazonAffiliateTag()
   };
 
   if (window.gtag) {

@@ -180,8 +180,8 @@ let DATAFORSEO_DATABASE: DataForSeoKeywordRecord[] = [
     topCompetitor: "treehugger.com",
     monetizationScore: 94,
     recommendedProducts: [
-      { asin: "B079F5JBL9", name: "Separett Villa Waterless Urine-Diverting Electric Fan Toilet", rating: 4.7 },
-      { asin: "B002K3H6Z0", name: "Nature's Head Self-Contained Composting Toilet", rating: 4.6 }
+      { asin: "B0BJQDG9J9", name: "CompoCloset Cuddy Self-Contained Urine-Diverting Composting Toilet", rating: 4.3 },
+      { asin: "B009Z7EKIC", name: "Nature's Head Self-Contained Composting Toilet with Close Quarters Spider Handle", rating: 4.4 }
     ]
   },
   {
@@ -488,7 +488,7 @@ let ARTICLES_STORE = [
         specs: ["3600W AC Pure Sine Output (7200W Surge)", "Expandable up to 25kWh", "UL1973 & UL9540A Fire-Safety Certified", "Built-in Silent Transfer Switch"],
         pros: ["100% quiet (<30dB) - zero neighbor complaints", "Classified as portable appliance, bypassing electric permits in most zones", "Powers 240V well pumps & refrigeration effortlessly"],
         cons: ["Substantial upfront investment", "Weighs 99 lbs (built-in wheels included)"],
-        amazonLink: "https://www.amazon.com/dp/B09MVJP7MV?tag=thesuburbanoutpost-20"
+        amazonLink: "https://www.amazon.com/dp/B09MVJP7MV?tag=thesuburban0b-20"
       },
       {
         asin: "1612432735",
@@ -499,7 +499,7 @@ let ARTICLES_STORE = [
         specs: ["State-by-state utility disconnect laws", "IRC & IBC residential code exemptions", "HOA deed restriction workaround templates"],
         pros: ["Written by licensed residential engineers and attorneys", "Sample variance letters for town zoning boards"],
         cons: ["Dense legal prose requiring focused reading"],
-        amazonLink: "https://www.amazon.com/dp/1612432735?tag=thesuburbanoutpost-20"
+        amazonLink: "https://www.amazon.com/dp/1612432735?tag=thesuburban0b-20"
       }
     ],
     internalLinks: [
@@ -620,7 +620,7 @@ By combining disciplined engineering with thorough knowledge of municipal code e
         specs: ["Dual Black Carbon Elements (6,000-Gal Lifespan)", "304 Food-Grade Stainless Housing", "Metal Level Spigot & Stand Included", "Requires Zero Electricity or Plumbing"],
         pros: ["Completely independent of municipal power or line pressure", "Certified reduction of chlorine, heavy metals, microplastics & sediment", "Indestructible 304 food-grade stainless housing"],
         cons: ["Requires periodic manual topping off", "Filters must be primed before initial installation"],
-        amazonLink: "https://www.amazon.com/dp/B09BC836BC?tag=thesuburbanoutpost-20"
+        amazonLink: "https://www.amazon.com/dp/B09BC836BC?tag=thesuburban0b-20"
       },
       {
         asin: "B003LCSW9K",
@@ -630,7 +630,7 @@ By combining disciplined engineering with thorough knowledge of municipal code e
         specs: ["Distressed Faux Oak Texture", "UV-stabilized Polyethylene", "Flat-Back Wall Fit", "Solid Brass Spigot Included"],
         pros: ["Blends into garden landscaping seamlessly", "Flat back sits flush against wall or privacy fence"],
         cons: ["50-gallon capacity requires daisy-chaining for bulk storage"],
-        amazonLink: "https://www.amazon.com/dp/B003LCSW9K?tag=thesuburbanoutpost-20"
+        amazonLink: "https://www.amazon.com/dp/B003LCSW9K?tag=thesuburban0b-20"
       }
     ],
     internalLinks: [
@@ -750,7 +750,7 @@ By integrating slimline tanks behind decorative trellises with gravity purificat
         specs: ["3600W AC Pure Sine Output", "Expandable up to 25kWh", "Whisper-quiet fan tuning (<32dB at 1kW load)", "LFP 6500+ cycles"],
         pros: ["Safe to operate directly inside a bedroom or living room", "Zero fumes, oil changes, or fuel storage hazards"],
         cons: ["Heavy at 99 lbs"],
-        amazonLink: "https://www.amazon.com/dp/B09MVJP7MV?tag=thesuburbanoutpost-20"
+        amazonLink: "https://www.amazon.com/dp/B09MVJP7MV?tag=thesuburban0b-20"
       },
       {
         asin: "B0B8K79M2T",
@@ -761,7 +761,7 @@ By integrating slimline tanks behind decorative trellises with gravity purificat
         specs: ["2200W AC Output (4800W Surge)", "2048Wh Internal LFP", "900W Solar Input"],
         pros: ["Near-silent idle draw", "Built-in 30A RV plug connects directly to home transfer switch"],
         cons: ["External brick required for wall charging"],
-        amazonLink: "https://www.amazon.com/dp/B0B8K79M2T?tag=thesuburbanoutpost-20"
+        amazonLink: "https://www.amazon.com/dp/B0B8K79M2T?tag=thesuburban0b-20"
       }
     ],
     internalLinks: [
@@ -867,6 +867,9 @@ const ASIN_HEALING_MAP: Record<string, string> = {
   'B072VCH268': 'B002YGKGSO', // Midwest Hearth Gasket Kit (delisted/404) -> Rutland Grapho-Glas Wood Stove Gasket Kit with Cement
   'B0044FQG98': 'B001AH3G30', // WaterWorker HT-44B Well Tank (unlisted) -> WaterWorker HT-32B Vertical Precharged Well Tank
   'B000FPSF7S': 'B01M3VYDYI', // Square D Pumptrol unlisted -> Square D by Schneider Electric Pumptrol 40-60 PSI Switch
+  'B002K3H6Z0': 'B009Z7EKIC', // Nature's Head legacy ASIN (404) -> Nature's Head Close Quarters Spider Handle active ASIN
+  'B079F5JBL9': 'B0BJQDG9J9', // Separett Villa (delisted on Amazon) -> CompoCloset Cuddy Self-Contained Urine-Diverting Composting Toilet
+  'B00LN8901Y': 'B00NTT2JQM', // Hallmark Industries legacy ASIN (404) -> Hallmark Industries MA0414X-7A 1HP 230V Deep Well Submersible Pump
 };
 
 const PRODUCT_METADATA_UPDATES: Record<string, { name: string; badge?: string; price?: string }> = {
@@ -905,8 +908,37 @@ const PRODUCT_METADATA_UPDATES: Record<string, { name: string; badge?: string; p
   'B01M3VYDYI': {
     name: 'Square D by Schneider Electric Pumptrol 40-60 PSI Well Pump Pressure Switch',
     badge: 'Industrial Benchmark'
+  },
+  'B009Z7EKIC': {
+    name: "Nature's Head Self-Contained Composting Toilet with Close Quarters Spider Handle",
+    badge: 'Odorless Waterless Fixture'
+  },
+  'B0BJQDG9J9': {
+    name: 'CompoCloset Cuddy Self-Contained Urine-Diverting Composting Toilet',
+    badge: 'Compact Carbon-Filtered Choice'
+  },
+  'B00NTT2JQM': {
+    name: 'Hallmark Industries MA0414X-7A Deep Well Submersible Pump (1 HP, 230V, 33 GPM)',
+    badge: 'Deep Casing Submersible'
   }
 };
+
+const DEFAULT_AMAZON_TAG = "thesuburban0b-20";
+const LEGACY_AMAZON_TAGS = new Set(["thesuburbanoutpost-20"]);
+
+function normalizeAmazonTag(raw?: string | null): string {
+  const trimmed = (raw || "").trim();
+  if (!trimmed || LEGACY_AMAZON_TAGS.has(trimmed)) {
+    return DEFAULT_AMAZON_TAG;
+  }
+  return trimmed;
+}
+
+function getActiveAmazonTag(): string {
+  return normalizeAmazonTag(
+    process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG || AUTOMATION_CONFIG?.amazonTag
+  );
+}
 
 // Automation Engine Settings (defined early to prevent TDZ reference errors during vault load)
 let AUTOMATION_CONFIG = {
@@ -914,7 +946,7 @@ let AUTOMATION_CONFIG = {
   publishFrequency: "Manual Editorial Review",
   targetDailyGoal: 5,
   targetWordCount: 2200,
-  amazonTag: "thesuburbanoutpost-20",
+  amazonTag: DEFAULT_AMAZON_TAG,
   minSearchVolume: 2000,
   maxKeywordDifficulty: 45,
   includeAffiliateModules: true,
@@ -946,7 +978,13 @@ function loadAutomationConfigFromDisk() {
         }
         if (data.pacingMode) AUTOMATION_CONFIG.pacingMode = data.pacingMode;
         if (typeof data.autopilotEnabled === 'boolean') AUTOMATION_CONFIG.autopilotEnabled = data.autopilotEnabled;
-        if (data.amazonTag) AUTOMATION_CONFIG.amazonTag = data.amazonTag;
+        if (data.amazonTag) {
+          const normalized = normalizeAmazonTag(data.amazonTag);
+          AUTOMATION_CONFIG.amazonTag = normalized;
+          if (normalized !== data.amazonTag) {
+            saveAutomationConfigToDisk();
+          }
+        }
         if (data.timezone) AUTOMATION_CONFIG.timezone = data.timezone;
       }
     }
@@ -1127,10 +1165,13 @@ function sanitizeArticleProducts(art: any) {
         if (meta.badge && (!prod.badge || prod.badge === 'Top Field Pick')) prod.badge = meta.badge;
       }
       if (prod.asin) {
-        const tag = process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG || AUTOMATION_CONFIG?.amazonTag || 'thesuburbanoutpost-20';
+        const tag = getActiveAmazonTag();
         prod.amazonLink = `https://www.amazon.com/dp/${prod.asin}?tag=${tag}`;
       }
     });
+  }
+  if (typeof art.contentMarkdown === 'string' && art.contentMarkdown.includes('tag=thesuburbanoutpost-20')) {
+    art.contentMarkdown = art.contentMarkdown.replace(/tag=thesuburbanoutpost-20/g, `tag=${getActiveAmazonTag()}`);
   }
 }
 
@@ -2210,7 +2251,7 @@ async function replenishKeywordQueue() {
     { core: "indoor emergency heater no electricity odorless", cat: "Heating & Stoves", eq: [{ asin: "B07Q82MG8S", name: "Mr. Heater Big Buddy Indoor Propane Heater", rating: 4.8 }] },
     { core: "hide 1000 gallon rainwater tank privacy fence", cat: "Water Systems", eq: [{ asin: "B003LCSW9K", name: "Good Ideas Rain Wizard 50-Gal Rain Barrel", rating: 4.7 }] },
     { core: "diy off grid 12v water pressure tank system", cat: "Water Systems", eq: [{ asin: "B002XM5G70", name: "SHURflo 4008 12V 3.0 GPM Pump", rating: 4.8 }] },
-    { core: "venting composting toilet plumbing stack", cat: "Sanitation", eq: [{ asin: "B002K3H6Z0", name: "Natures Head Composting Toilet", rating: 4.7 }] },
+    { core: "venting composting toilet plumbing stack", cat: "Sanitation", eq: [{ asin: "B009Z7EKIC", name: "Nature's Head Self-Contained Composting Toilet", rating: 4.4 }] },
     { core: "portable wood stove patio emergency cooking", cat: "Heating & Stoves", eq: [{ asin: "B0155324VO", name: "Guide Gear Cabin Wood Stove", rating: 4.5 }] },
     { core: "emp protection solar charge controller garage", cat: "Solar & Power", eq: [{ asin: "B09V2BXYLK", name: "LiTime 48V 100Ah Server Rack Battery", rating: 4.8 }] },
     { core: "suburban solar panel snow removal steep roof", cat: "Solar & Power", eq: [{ asin: "B09MVJP7MV", name: "EcoFlow DELTA Pro 3600Wh LFP Station", rating: 4.8 }] }
@@ -3405,7 +3446,7 @@ Portable, plug-and-play components and closed-loop setups do not require buildin
   }
 
   try {
-    const activeAmazonTag = process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG || AUTOMATION_CONFIG.amazonTag || 'thesuburbanoutpost-20';
+    const activeAmazonTag = getActiveAmazonTag();
     const prompt = `You are the lead editor and mentor for "The Suburban Outpost" (thesuburbanoutpost.com), dedicated to helping everyday homeowners achieve practical self-reliance, micro-infrastructure upgrades, and peri-urban off-grid living.
 
 ### 1. VOICE & TONE GUIDELINES
@@ -3779,7 +3820,7 @@ app.get('/api/analytics/pipeline', (req, res) => {
 
 // Link Quality & Compliance Audit (verifies active ASINs & tag formatting without prohibited price displays)
 app.get('/api/monetization/compliance-audit', (req, res) => {
-  const tag = process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG || AUTOMATION_CONFIG.amazonTag || 'thesuburbanoutpost-20';
+  const tag = getActiveAmazonTag();
   const asinSet = new Set<string>();
 
   ARTICLES_STORE.forEach(art => {
@@ -5121,7 +5162,7 @@ function renderInstitutionalHtml(cleanPath: string): string {
         </div>
 
         <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">Amazon Associates Program</h2>
-        <p><strong>The Suburban Outpost</strong> is a participant in the Amazon Services LLC Associates Program, an affiliate advertising program designed to provide a means for sites to earn advertising fees by advertising and linking to Amazon.com and affiliated sites. As an Amazon Associate, we earn from qualifying purchases using our partner tag <code class="bg-stone-900 text-amber-400 px-2 py-0.5 rounded font-mono">thesuburbanoutpost-20</code>.</p>
+        <p><strong>The Suburban Outpost</strong> is a participant in the Amazon Services LLC Associates Program, an affiliate advertising program designed to provide a means for sites to earn advertising fees by advertising and linking to Amazon.com and affiliated sites. As an Amazon Associate, we earn from qualifying purchases using our partner tag <code class="bg-stone-900 text-amber-400 px-2 py-0.5 rounded font-mono">thesuburban0b-20</code>.</p>
 
         <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">Google AdSense Network</h2>
         <p>This website displays contextual online banner advertisements served by the Google AdSense network (<code class="bg-stone-900 text-amber-400 px-2 py-0.5 rounded font-mono">pub-7519914520551172</code>). These advertisements are automatically generated based on the content of the page and the user's browsing preferences. Google and third-party advertising vendors use cookies to serve personalized ads based on past visits.</p>

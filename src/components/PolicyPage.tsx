@@ -200,7 +200,7 @@ export const PolicyPage: React.FC<PolicyPageProps> = ({
                 <h2 className="font-serif text-2xl font-bold text-amber-200 pt-2">Amazon Associates Program</h2>
                 <p>
                   <strong className="text-stone-100">The Suburban Outpost</strong> is a participant in the Amazon Services LLC Associates Program, an affiliate advertising program designed to provide a means for sites to earn advertising fees by advertising and linking to Amazon.com and affiliated sites. As an Amazon Associate, we earn from qualifying purchases using our partner tag{' '}
-                  <code className="bg-stone-950 text-amber-400 px-2 py-0.5 rounded font-mono text-xs">thesuburbanoutpost-20</code>.
+                  <code className="bg-stone-950 text-amber-400 px-2 py-0.5 rounded font-mono text-xs">thesuburban0b-20</code>.
                 </p>
 
                 <h2 className="font-serif text-2xl font-bold text-amber-200 pt-2">Google AdSense Network</h2>

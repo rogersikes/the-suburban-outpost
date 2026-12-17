@@ -52,7 +52,7 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
   onNavigatePolicy,
   amazonTag
 }) => {
-  const activeTag = amazonTag || 'thesuburbanoutpost-20';
+  const activeTag = amazonTag || 'thesuburban0b-20';
   const ARTICLES_PER_PAGE = 50;
   const [currentPage, setCurrentPage] = useState(1);
   const streamHeaderRef = useRef<HTMLDivElement>(null);

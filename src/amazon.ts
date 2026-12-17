@@ -8,17 +8,25 @@
  * 5. Enforced rel="nofollow noopener noreferrer" and target="_blank".
  */
 
-export const DEFAULT_AMAZON_TAG = 'thesuburbanoutpost-20';
+export const DEFAULT_AMAZON_TAG = 'thesuburban0b-20';
+
+function normalizeAmazonTag(raw?: string | null): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed || trimmed === 'thesuburbanoutpost-20') {
+    return DEFAULT_AMAZON_TAG;
+  }
+  return trimmed;
+}
 
 export function getAmazonAffiliateTag(): string {
   if (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG) {
-    return process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG;
+    return normalizeAmazonTag(process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG);
   }
   if (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_AMAZON_AFFILIATE_TAG) {
-    return (import.meta as any).env.VITE_AMAZON_AFFILIATE_TAG;
+    return normalizeAmazonTag((import.meta as any).env.VITE_AMAZON_AFFILIATE_TAG);
   }
   if (typeof window !== 'undefined' && (window as any).__AMAZON_TAG__) {
-    return (window as any).__AMAZON_TAG__;
+    return normalizeAmazonTag((window as any).__AMAZON_TAG__);
   }
   return DEFAULT_AMAZON_TAG;
 }
