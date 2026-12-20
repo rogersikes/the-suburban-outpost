@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Shield, Zap, Droplets, Flame, Compass, Sparkles } from 'lucide-react';
+import { Zap, Droplets, Flame, Compass } from 'lucide-react';
+import { buildResponsiveImage } from '../lib/images';
 
 interface SmartImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   category?: string;
@@ -16,21 +17,6 @@ const CATEGORY_FALLBACKS: Record<string, string> = {
   "Urban & Fringe": "https://images.unsplash.com/photo-1590779033100-9f60a05a013d?auto=format&fit=crop&fm=webp&w=800&q=75"
 };
 
-function optimizeUnsplashUrl(url: string, width: number, quality = 75): string {
-  if (!url.includes('images.unsplash.com')) return url;
-  try {
-    const parsed = new URL(url);
-    parsed.searchParams.set('auto', 'format');
-    parsed.searchParams.set('fit', 'crop');
-    parsed.searchParams.set('fm', 'webp');
-    parsed.searchParams.set('w', String(width));
-    parsed.searchParams.set('q', String(quality));
-    return parsed.toString();
-  } catch {
-    return url;
-  }
-}
-
 export const SmartImage: React.FC<SmartImageProps> = ({
   src,
   alt = 'The Suburban Outpost',
@@ -39,6 +25,8 @@ export const SmartImage: React.FC<SmartImageProps> = ({
   fallbackSrc,
   priority = false,
   sizes,
+  width,
+  height,
   ...props
 }) => {
   const [currentSrc, setCurrentSrc] = useState<string | undefined>(src);
@@ -62,7 +50,6 @@ export const SmartImage: React.FC<SmartImageProps> = ({
   };
 
   if (hasFailedAll || !currentSrc) {
-    // Beautiful stylized editorial placeholder in case offline or blocked
     return (
       <div className={`bg-gradient-to-br from-stone-900 via-stone-850 to-stone-950 flex flex-col items-center justify-center p-6 text-center border border-stone-800 ${className}`}>
         <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 mb-2">
@@ -86,24 +73,29 @@ export const SmartImage: React.FC<SmartImageProps> = ({
     );
   }
 
-  const isUnsplash = currentSrc.includes('images.unsplash.com');
-  const resolvedSrc = isUnsplash ? optimizeUnsplashUrl(currentSrc, priority ? 800 : 640) : currentSrc;
-  const resolvedSrcSet = isUnsplash
-    ? `${optimizeUnsplashUrl(currentSrc, 480)} 480w, ${optimizeUnsplashUrl(currentSrc, 800)} 800w, ${optimizeUnsplashUrl(currentSrc, 1200)} 1200w`
-    : undefined;
+  const numericWidth = typeof width === 'number' ? width : Number(width) || (priority ? 1200 : 800);
+  const numericHeight = typeof height === 'number' ? height : Number(height) || (priority ? 675 : 450);
+
+  const responsive = buildResponsiveImage(currentSrc, {
+    width: numericWidth,
+    height: numericHeight
+  });
+
   const resolvedSizes =
     sizes ||
     (priority ? '(max-width: 1024px) 100vw, 720px' : '(max-width: 768px) 100vw, 420px');
 
   return (
     <img
-      src={resolvedSrc}
-      srcSet={resolvedSrcSet}
-      sizes={resolvedSrcSet ? resolvedSizes : undefined}
+      src={responsive.src}
+      srcSet={responsive.srcSet}
+      sizes={responsive.srcSet ? resolvedSizes : undefined}
+      width={width ?? responsive.width}
+      height={height ?? responsive.height}
       alt={alt}
-      loading={priority ? 'eager' : 'lazy'}
-      decoding={priority ? 'sync' : 'async'}
-      fetchPriority={priority ? 'high' : 'auto'}
+      loading={priority ? undefined : 'lazy'}
+      decoding="async"
+      fetchPriority={priority ? 'high' : undefined}
       onError={handleError}
       className={className}
       {...props}

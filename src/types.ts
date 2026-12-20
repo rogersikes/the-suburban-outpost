@@ -57,6 +57,8 @@ export interface Article {
   searchIntent: string;
   featuredImage: string;
   imageCaption: string;
+  diagramImage?: string;
+  diagramCaption?: string;
   metaDescription: string;
   summary: string;
   affiliateProducts: AffiliateProduct[];

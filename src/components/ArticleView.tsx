@@ -20,11 +20,13 @@ import { TechnicalDiagram } from './TechnicalDiagram';
 import { SmartImage } from './SmartImage';
 import { getAuthorByName, getAuthorForCategory } from '../authors';
 import { NewsletterSignupCard } from './NewsletterSignupCard';
+import { REVERSE_CATEGORY_MAP } from '../routing';
 
 interface ArticleViewProps {
   article: Article;
   onBack: () => void;
   onNavigateSlug: (slug: string) => void;
+  onSelectCategory?: (category: string) => void;
 }
 
 // Helper to render inline markdown tags (bold, italic, code, links) with high-readability styling
@@ -260,7 +262,8 @@ function parseMarkdownBlocks(markdown: string): ParsedBlock[] {
 export const ArticleView: React.FC<ArticleViewProps> = ({
   article,
   onBack,
-  onNavigateSlug
+  onNavigateSlug,
+  onSelectCategory
 }) => {
   const [showSchema, setShowSchema] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -295,6 +298,8 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
     diagramType = 'stove';
   }
 
+  const categoryPath = REVERSE_CATEGORY_MAP[article.category] || `/category/${article.category.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+
   // Generate Google Schema JSON-LD for rich snippets inspector (matches SSR schema)
   const jsonLdSchema = {
     "@context": "https://schema.org",
@@ -307,6 +312,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
     "author": {
       "@type": "Person",
       "name": authorName,
+      "url": "https://thesuburbanoutpost.com/about",
       "jobTitle": authorRole
     },
     "publisher": {
@@ -321,6 +327,31 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
       "@type": "WebPage",
       "@id": `https://thesuburbanoutpost.com/articles/${article.slug}`
     }
+  };
+
+  const breadcrumbSchema = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "Home",
+        "item": "https://thesuburbanoutpost.com/"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": article.category,
+        "item": `https://thesuburbanoutpost.com${categoryPath}`
+      },
+      {
+        "@type": "ListItem",
+        "position": 3,
+        "name": article.title,
+        "item": `https://thesuburbanoutpost.com/articles/${article.slug}`
+      }
+    ]
   };
 
   const faqSchema = article.faq && article.faq.length > 0 ? {
@@ -613,18 +644,54 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
           <div className="mb-4 p-3.5 rounded-xl bg-stone-900 border border-stone-800 text-xs font-mono">
             <div className="flex items-center justify-between mb-2">
               <span className="text-amber-400 font-semibold">
-                Structured Data (Article + FAQPage JSON-LD)
+                Structured Data (Article + BreadcrumbList + FAQPage JSON-LD)
               </span>
               <span className="text-emerald-400">Schema.org</span>
             </div>
             <pre className="p-3 bg-stone-950 rounded-lg border border-stone-800 overflow-x-auto text-[11px] text-stone-300 max-h-56 scrollbar-thin">
-              {JSON.stringify([jsonLdSchema, faqSchema], null, 2)}
+              {JSON.stringify([jsonLdSchema, breadcrumbSchema, faqSchema].filter(Boolean), null, 2)}
             </pre>
           </div>
         )}
 
-        {/* Editorial Header — Clean Unboxed Metadata, Balanced Headline, Compact Byline */}
-        <header className="pb-4 sm:pb-5 mb-5 sm:mb-7 border-b border-stone-800">
+        {/* Editorial Header — Breadcrumb, Unboxed Metadata, Balanced Headline, Compact Byline */}
+        <header className="pb-4 sm:pb-5 mb-5 sm:mb-6 border-b border-stone-800">
+          <nav aria-label="Breadcrumb" className="mb-2.5">
+            <ol className="flex flex-wrap items-center gap-1.5 text-xs font-mono text-stone-400">
+              <li>
+                <a
+                  href="/"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onBack();
+                  }}
+                  className="text-stone-300 hover:text-amber-400 transition-colors"
+                >
+                  Home
+                </a>
+              </li>
+              <li aria-hidden="true" className="text-stone-500">/</li>
+              <li>
+                <a
+                  href={categoryPath}
+                  onClick={(e) => {
+                    if (onSelectCategory) {
+                      e.preventDefault();
+                      onSelectCategory(article.category);
+                    }
+                  }}
+                  className="text-stone-300 hover:text-amber-400 transition-colors"
+                >
+                  {article.category}
+                </a>
+              </li>
+              <li aria-hidden="true" className="text-stone-500">/</li>
+              <li aria-current="page" className="text-amber-400 font-semibold truncate max-w-[260px] sm:max-w-md">
+                {article.title}
+              </li>
+            </ol>
+          </nav>
+
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-stone-300 mb-2">
             <span className="text-amber-400 font-semibold">{article.category}</span>
             <span aria-hidden="true" className="text-stone-400">&middot;</span>
@@ -666,30 +733,34 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
           </div>
         </header>
 
-        {/* Opening Article Content — Immediately Visible Above the Fold */}
+        {/* Hero LCP Figure — Immediately below header to match SSR HTML & <link rel="preload"> */}
+        {article.featuredImage && (
+          <figure className="mb-6 sm:mb-8 rounded-2xl overflow-hidden border border-stone-800 bg-stone-950">
+            <SmartImage
+              src={article.featuredImage}
+              alt={article.title}
+              category={article.category}
+              priority
+              width={1200}
+              height={675}
+              sizes="(max-width: 1024px) 100vw, 832px"
+              className="w-full h-52 sm:h-72 md:h-[380px] object-cover"
+            />
+            {article.imageCaption && (
+              <figcaption className="bg-stone-900/90 px-4 py-2.5 border-t border-stone-800 text-xs text-stone-300 font-serif italic">
+                {article.imageCaption}
+              </figcaption>
+            )}
+          </figure>
+        )}
+
+        {/* Opening Article Content */}
         <div className="space-y-4 sm:space-y-5 text-stone-200 max-w-3xl">
           {introBlocks.map((block, idx) => renderBlock(block, idx))}
         </div>
 
-        {/* Visual Break: Featured Field Image, Concise Verdict Summary & Interactive Schematic */}
+        {/* Visual Break: Concise Verdict Summary & Technical Schematic */}
         <div className="my-7 sm:my-10 space-y-6">
-          {article.featuredImage && (
-            <figure className="rounded-2xl overflow-hidden border border-stone-800 bg-stone-950">
-              <SmartImage
-                src={article.featuredImage}
-                alt={article.title}
-                category={article.category}
-                sizes="(max-width: 900px) 100vw, 840px"
-                className="w-full h-52 sm:h-72 md:h-[380px] object-cover"
-              />
-              {article.imageCaption && (
-                <figcaption className="bg-stone-900/90 px-4 py-2.5 border-t border-stone-800 text-xs text-stone-400 font-serif italic">
-                  {article.imageCaption}
-                </figcaption>
-              )}
-            </figure>
-          )}
-
           {article.summary && (
             <aside className="p-4 sm:p-6 rounded-xl bg-stone-900/70 border border-stone-800">
               <div className="flex items-center space-x-2 text-amber-400 font-mono text-xs font-bold tracking-wide mb-2">
@@ -702,7 +773,26 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
             </aside>
           )}
 
-          <TechnicalDiagram type={diagramType} title={`Technical Schematic: ${article.title.split(':')[0]}`} />
+          {article.diagramImage ? (
+            <figure className="rounded-2xl overflow-hidden border border-stone-800 bg-stone-950">
+              <SmartImage
+                src={article.diagramImage}
+                alt={article.diagramCaption || `Technical Schematic: ${article.title}`}
+                category={article.category}
+                width={1200}
+                height={675}
+                sizes="(max-width: 1024px) 100vw, 832px"
+                className="w-full h-auto object-contain bg-stone-950"
+              />
+              {article.diagramCaption && (
+                <figcaption className="bg-stone-900/90 px-4 py-2.5 border-t border-stone-800 text-xs text-stone-300 font-mono">
+                  {article.diagramCaption}
+                </figcaption>
+              )}
+            </figure>
+          ) : (
+            <TechnicalDiagram type={diagramType} title={`Technical Schematic: ${article.title.split(':')[0]}`} />
+          )}
         </div>
 
         {/* Remaining Article Body Content */}
@@ -785,6 +875,10 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
           <img
             src={authorAvatar}
             alt={authorName}
+            width={80}
+            height={80}
+            loading="lazy"
+            decoding="async"
             className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border-2 border-amber-500/50 shrink-0 bg-stone-950 p-0.5 shadow-md"
           />
           <div className="text-center sm:text-left flex-1">

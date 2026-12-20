@@ -121,6 +121,28 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
         <section className="mb-6 sm:mb-8 pb-5 sm:pb-6 border-b border-stone-800/80">
           {isCategoryView ? (
             <>
+              <nav aria-label="Breadcrumb" className="mb-3">
+                <ol className="flex flex-wrap items-center gap-1.5 text-xs font-mono text-stone-400">
+                  <li>
+                    <a
+                      href="/"
+                      onClick={(e) => {
+                        if (onResetCategory) {
+                          e.preventDefault();
+                          onResetCategory();
+                        }
+                      }}
+                      className="text-stone-300 hover:text-amber-400 transition-colors"
+                    >
+                      Home
+                    </a>
+                  </li>
+                  <li aria-hidden="true" className="text-stone-500">/</li>
+                  <li aria-current="page" className="text-amber-400 font-semibold">
+                    {selectedCategory}
+                  </li>
+                </ol>
+              </nav>
               <div className="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">
                 Category Field Guide Archive
               </div>
@@ -164,6 +186,8 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
                 alt={heroArticle.title}
                 category={heroArticle.category}
                 priority
+                width={1200}
+                height={675}
                 sizes="(max-width: 1024px) 100vw, 720px"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 brightness-95 group-hover:brightness-100"
               />
@@ -296,6 +320,8 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
                             src={article.featuredImage}
                             alt={article.title}
                             category={article.category}
+                            width={800}
+                            height={450}
                             sizes="(max-width: 768px) 100vw, 420px"
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 brightness-95 group-hover:brightness-100"
                           />

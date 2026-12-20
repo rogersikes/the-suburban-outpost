@@ -14,6 +14,7 @@ import {
   collection,
   deleteDoc
 } from 'firebase/firestore';
+import { buildResponsiveImage } from './src/lib/images.ts';
 
 const initialEnv = { ...process.env };
 dotenv.config();
@@ -30,6 +31,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.disable('x-powered-by');
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 app.use(express.json());
@@ -1175,6 +1177,27 @@ function sanitizeArticleProducts(art: any) {
   }
 }
 
+function computeReadingTime(contentMarkdown?: string): string {
+  if (!contentMarkdown || typeof contentMarkdown !== 'string') return '3 min read';
+  const plainText = contentMarkdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[#>*_`~|-]+/g, ' ')
+    .trim();
+  const words = plainText ? plainText.split(/\s+/).filter(Boolean).length : 0;
+  const minutes = Math.max(3, Math.round(words / 225));
+  return `${minutes} min read`;
+}
+
+function sanitizeArticleReadingTime(art: any) {
+  if (art && typeof art.contentMarkdown === 'string' && art.contentMarkdown.trim().length > 0) {
+    art.readingTime = computeReadingTime(art.contentMarkdown);
+  } else if (art && !art.readingTime) {
+    art.readingTime = '3 min read';
+  }
+}
+
 function sanitizeArticleAuthor(art: any) {
   art.author = {
     name: "Roger Sikes",
@@ -1194,6 +1217,7 @@ function loadVaultFromDisk() {
         parsed.forEach((p: any) => {
           sanitizeArticleProducts(p);
           sanitizeArticleAuthor(p);
+          sanitizeArticleReadingTime(p);
           const existingIndex = ARTICLES_STORE.findIndex(a => a.slug === p.slug);
           if (existingIndex >= 0) {
             ARTICLES_STORE[existingIndex] = p;
@@ -1207,6 +1231,7 @@ function loadVaultFromDisk() {
       ARTICLES_STORE.forEach(p => {
         sanitizeArticleProducts(p);
         sanitizeArticleAuthor(p);
+        sanitizeArticleReadingTime(p);
       });
       saveVaultToDisk();
     }
@@ -1404,6 +1429,7 @@ async function loadArticlesFromFirestore() {
 
           sanitizeArticleProducts(data);
           sanitizeArticleAuthor(data);
+          sanitizeArticleReadingTime(data);
           const idx = ARTICLES_STORE.findIndex(a => a.slug === data.slug);
           if (idx >= 0) {
             const localArt = ARTICLES_STORE[idx];
@@ -1419,9 +1445,11 @@ async function loadArticlesFromFirestore() {
           const savedArt = ARTICLES_STORE[idx >= 0 ? idx : ARTICLES_STORE.length - 1];
           sanitizeArticleProducts(savedArt);
           sanitizeArticleAuthor(savedArt);
+          sanitizeArticleReadingTime(savedArt);
         }
       }
       for (const art of ARTICLES_STORE) {
+        sanitizeArticleReadingTime(art);
         await syncArticleToFirestore(art);
       }
       saveVaultToDisk();
@@ -1431,6 +1459,7 @@ async function loadArticlesFromFirestore() {
       for (const art of ARTICLES_STORE) {
         sanitizeArticleProducts(art);
         sanitizeArticleAuthor(art);
+        sanitizeArticleReadingTime(art);
         await syncArticleToFirestore(art);
       }
       await autoDeduplicateAllArticles();
@@ -1777,26 +1806,56 @@ function cleanAndUniquifyArticleTitle(title: string, slug?: string): string {
   return formatGeneralArticleTitle(title);
 }
 
-// Build concise, natural URL slugs for newly generated articles (never appends repetitive boilerplate suffixes)
+const SLUG_FILLER_WORDS = new Set([
+  'a', 'an', 'the', 'for', 'of', 'in', 'on', 'to', 'with', 'and', 'or',
+  'your', 'my', 'our', 'by', 'at', 'from', 'into', 'that', 'this', 'is',
+  'are', 'as', 'be', 'it', 'its', 'complete', 'ultimate', 'comprehensive'
+]);
+
+// Build concise 3-7 word URL slugs for newly generated articles (never appends repetitive boilerplate suffixes)
 function buildConciseSlug(raw: string): string {
-  return raw
+  const stripped = String(raw || '')
     .toLowerCase()
-    .replace(/\bdiy residential step by step installation\b/gi, '')
-    .replace(/\bstep by step installation\b/gi, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 72)
-    .replace(/-+$/, '');
+    .replace(/\bdiy[\s-]+residential[\s-]+step[\s-]+by[\s-]+step[\s-]+installation\b/gi, '')
+    .replace(/\bstep[\s-]+by[\s-]+step[\s-]+installation\b/gi, '')
+    .replace(/\bdiy[\s-]+residential[\s-]+installation\b/gi, '')
+    .replace(/\bfor[\s-]+suburban[\s-]+tract[\s-]+homes\b/gi, '')
+    .replace(/\bsuburban[\s-]+tract[\s-]+homes\b/gi, '')
+    .replace(/\bfor[\s-]+suburban[\s-]+homes\b/gi, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+  const rawWords = stripped.split(/\s+/).filter(Boolean);
+  const meaningfulWords = rawWords.filter(w => !SLUG_FILLER_WORDS.has(w));
+  const chosen = (meaningfulWords.length >= 3 ? meaningfulWords : rawWords).slice(0, 7);
+
+  return chosen.join('-').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'field-guide';
+}
+
+// Enforce slug uniqueness against all existing published articles and redirect rules before publishing
+function ensureUniqueSlug(raw: string): string {
+  const base = buildConciseSlug(raw);
+  const isTaken = (candidate: string) =>
+    ARTICLES_STORE.some(a => a.slug === candidate) ||
+    Object.prototype.hasOwnProperty.call(REDIRECTS_STORE, candidate);
+
+  if (!isTaken(base)) return base;
+  let suffix = 2;
+  while (isTaken(`${base}-${suffix}`)) {
+    suffix++;
+  }
+  return `${base}-${suffix}`;
 }
 
 // Helper to publish a complete technical guide from a keyword record
 function publishArticleForKeyword(item: any) {
-  const slug = buildConciseSlug(item.keyword);
+  const baseSlug = buildConciseSlug(item.keyword);
   
   // Check if article already exists for this slug or keyword
-  const existing = ARTICLES_STORE.find(a => a.slug === slug || a.primaryKeyword.toLowerCase() === item.keyword.toLowerCase());
+  const existing = ARTICLES_STORE.find(a => a.slug === baseSlug || a.primaryKeyword.toLowerCase() === item.keyword.toLowerCase());
   if (existing) return existing;
+
+  const slug = ensureUniqueSlug(item.keyword);
 
   const today = getLocalTodayDateString();
   const generatedTitle = cleanAndUniquifyArticleTitle(item.keyword.replace(/\b\w/g, (c: string) => c.toUpperCase()), slug);
@@ -1915,6 +1974,10 @@ HOA architectural committees generally have authority only over visible exterior
 ### Do I need to pull city permits?
 Portable, plug-and-play components and standalone closed-loop systems rarely require building permits. Permanent subpanel interlocks should be wired or inspected by a licensed electrician to verify code compliance.`
   };
+
+  sanitizeArticleProducts(newArt);
+  sanitizeArticleAuthor(newArt);
+  sanitizeArticleReadingTime(newArt);
 
   ARTICLES_STORE.unshift(newArt);
   saveVaultToDisk();
@@ -2471,9 +2534,13 @@ app.post('/api/admin/articles/import', (req, res) => {
 
   articles.forEach((art: any) => {
     if (!art.slug || !art.title) return;
+    sanitizeArticleProducts(art);
+    sanitizeArticleAuthor(art);
+    sanitizeArticleReadingTime(art);
     const existingIndex = ARTICLES_STORE.findIndex(a => a.slug === art.slug);
     if (existingIndex >= 0) {
       ARTICLES_STORE[existingIndex] = { ...ARTICLES_STORE[existingIndex], ...art };
+      sanitizeArticleReadingTime(ARTICLES_STORE[existingIndex]);
       updatedCount++;
     } else {
       ARTICLES_STORE.unshift(art);
@@ -2723,7 +2790,6 @@ Disallow: /admin/
 Disallow: /console
 Disallow: /console/
 Disallow: /api/
-Disallow: /api/*
 
 Sitemap: ${baseUrl}/sitemap.xml
 `;
@@ -3155,7 +3221,10 @@ app.get('/api/analytics/ga4', (req, res) => {
 
 // 4. Articles API
 app.get('/api/articles', (req, res) => {
-  ARTICLES_STORE.forEach(sanitizeArticleProducts);
+  ARTICLES_STORE.forEach((art) => {
+    sanitizeArticleProducts(art);
+    sanitizeArticleReadingTime(art);
+  });
   res.json({
     articles: ARTICLES_STORE,
     total: ARTICLES_STORE.length
@@ -3168,6 +3237,7 @@ app.get('/api/articles/:slug', (req, res) => {
     return res.status(404).json({ error: "Article not found" });
   }
   sanitizeArticleProducts(article);
+  sanitizeArticleReadingTime(article);
   res.json(article);
 });
 
@@ -3319,7 +3389,7 @@ app.post('/api/gemini/generate-article', async (req, res) => {
   if (!ai) {
     const fallbackArticle = {
       id: `art-${Date.now()}`,
-      slug: buildConciseSlug(keyword),
+      slug: ensureUniqueSlug(keyword),
       title: `${keyword.replace(/\b\w/g, (c: string) => c.toUpperCase())}: Suburban Resilience Guide`,
       subtitle: `Practical off-grid resilience, code requirements, sizing equations, and tested gear for suburban homes.`,
       category: category || "Solar & Power",
@@ -3432,6 +3502,10 @@ As long as the hardware stays below your perimeter fence line, complies with sta
 Portable, plug-and-play components and closed-loop setups do not require building permits. If you are permanently wiring a transfer switch into your main electrical breaker panel, hire a licensed electrician to pull a standard trade permit.`
     };
 
+    sanitizeArticleAuthor(fallbackArticle);
+    sanitizeArticleProducts(fallbackArticle);
+    sanitizeArticleReadingTime(fallbackArticle);
+
     ARTICLES_STORE.unshift(fallbackArticle);
     saveVaultToDisk();
     recordArticlePublished(fallbackArticle.id);
@@ -3527,7 +3601,7 @@ Return a VALID JSON object (and nothing else, no markdown fences outside the JSO
 
     const newArticle = {
       id: `art-${Date.now()}`,
-      slug: buildConciseSlug(parsed.slug || keyword),
+      slug: ensureUniqueSlug(parsed.slug || keyword),
       title: parsed.title || `Master Guide to ${keyword}`,
       subtitle: parsed.subtitle || "Field-tested guide for suburban homesteaders.",
       category: parsed.category || category || "Solar & Power",
@@ -3573,6 +3647,7 @@ Return a VALID JSON object (and nothing else, no markdown fences outside the JSO
 
     sanitizeArticleAuthor(newArticle);
     sanitizeArticleProducts(newArticle);
+    sanitizeArticleReadingTime(newArticle);
 
     ARTICLES_STORE.unshift(newArticle);
     saveVaultToDisk();
@@ -4734,10 +4809,61 @@ app.get('/google:code.html', (req, res) => {
   res.send(`google-site-verification: google${req.params.code}.html`);
 });
 
+// Serve self-hosted article images/diagrams with 1-year immutable edge & browser caching
+app.use('/images', express.static(path.join(__dirname, 'public/images'), { maxAge: '1y', immutable: true }));
+
 // Serve static assets from public directory with 1-day browser caching
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1d' }));
 
 /* ---------------- DYNAMIC HTML, SSR PRE-RENDERING & CANONICAL INJECTION ---------------- */
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const CANONICAL_CATEGORY_SLUGS: Record<string, string> = {
+  'Urban & Fringe': 'urban-and-fringe',
+  'Solar & Power': 'solar-and-power',
+  'Water Systems': 'water-systems',
+  'Heating & Stoves': 'heating-and-stoves',
+  'Sanitation': 'sanitation',
+  'Legal & Codes': 'legal-and-codes'
+};
+
+function getCanonicalCategorySlug(categoryName: string): string {
+  if (CANONICAL_CATEGORY_SLUGS[categoryName]) {
+    return CANONICAL_CATEGORY_SLUGS[categoryName];
+  }
+  return String(categoryName || 'urban-and-fringe')
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'urban-and-fringe';
+}
+
+function renderResponsiveImgTag(params: {
+  url: string;
+  alt: string;
+  width: number;
+  height: number;
+  sizes: string;
+  className: string;
+  priority?: boolean;
+}): string {
+  if (!params.url) return '';
+  const spec = buildResponsiveImage(params.url, { width: params.width, height: params.height });
+  const srcsetAttr = spec.srcSet
+    ? ` srcset="${escapeHtml(spec.srcSet)}" sizes="${escapeHtml(params.sizes)}"`
+    : '';
+  const loadingAttr = params.priority ? '' : ' loading="lazy"';
+  const fetchPriorityAttr = params.priority ? ' fetchpriority="high"' : '';
+  return `<img src="${escapeHtml(spec.src)}"${srcsetAttr} alt="${escapeHtml(params.alt)}" width="${spec.width}" height="${spec.height}"${loadingAttr}${fetchPriorityAttr} decoding="async" class="${escapeHtml(params.className)}" />`;
+}
 
 function formatInlineMarkdown(text: string): string {
   if (!text) return '';
@@ -4745,6 +4871,7 @@ function formatInlineMarkdown(text: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.*?)\*/g, '<em>$1</em>')
     .replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" rel="noopener" class="text-amber-400 underline">$1</a>')
@@ -4951,7 +5078,9 @@ function renderArticleHtml(art: any): string {
   const authorName = art.author?.name || 'Roger Sikes';
   const authorRole = art.author?.role || 'Founder & Lead Editor';
   const publishedDate = art.publishedAt || '';
-  const readingTime = art.readingTime || '10 min read';
+  const readingTime = art.readingTime || computeReadingTime(art.contentMarkdown);
+  const categoryName = art.category || 'Field Dispatch';
+  const categorySlug = getCanonicalCategorySlug(categoryName);
   const image = art.featuredImage || '';
   const caption = art.imageCaption || art.title;
 
@@ -4960,8 +5089,8 @@ function renderArticleHtml(art: any): string {
   if (Array.isArray(faqList) && faqList.length > 0) {
     const items = faqList.map((f: any) => `
       <div class="faq-card p-4 rounded-xl border border-stone-800 bg-stone-900/40 mb-4">
-        <h4 class="font-serif font-bold text-lg text-amber-200 mb-2">${f.question}</h4>
-        <p class="text-stone-300 text-sm leading-relaxed">${f.answer}</p>
+        <h4 class="font-serif font-bold text-lg text-amber-200 mb-2">${escapeHtml(f.question)}</h4>
+        <p class="text-stone-300 text-sm leading-relaxed">${escapeHtml(f.answer)}</p>
       </div>
     `).join('');
     faqsHtml = `
@@ -4976,9 +5105,9 @@ function renderArticleHtml(art: any): string {
   if (Array.isArray(art.affiliateProducts) && art.affiliateProducts.length > 0) {
     const prodCards = art.affiliateProducts.map((p: any) => `
       <div class="product-card p-4 rounded-xl border border-stone-800 bg-stone-900/60 my-3">
-        <div class="font-bold text-stone-200">${p.name || ''}</div>
-        ${p.description ? `<p class="text-sm text-stone-400 mt-1">${p.description}</p>` : ''}
-        ${p.amazonLink ? `<a href="${p.amazonLink}" rel="sponsored noopener" target="_blank" class="inline-block mt-2 text-xs text-amber-400 font-mono underline font-semibold">Check Current Price on Amazon &rarr;</a>` : ''}
+        <div class="font-bold text-stone-200">${escapeHtml(p.name || '')}</div>
+        ${p.description ? `<p class="text-sm text-stone-400 mt-1">${escapeHtml(p.description)}</p>` : ''}
+        ${p.amazonLink ? `<a href="${escapeHtml(p.amazonLink)}" rel="sponsored noopener" target="_blank" class="inline-block mt-2 text-xs text-amber-400 font-mono underline font-semibold">Check Current Price on Amazon &rarr;</a>` : ''}
       </div>
     `).join('');
     productsHtml = `
@@ -4995,7 +5124,7 @@ function renderArticleHtml(art: any): string {
     if (validLinks.length > 0) {
       const linkItems = validLinks.map((l: any) => `
         <li>
-          <a href="/articles/${l.slug}" class="text-amber-400 hover:text-amber-300 underline font-medium">${l.anchor}</a>
+          <a href="/articles/${escapeHtml(l.slug)}" class="text-amber-400 hover:text-amber-300 underline font-medium">${escapeHtml(l.anchor)}</a>
         </li>
       `).join('');
       internalLinksHtml = `
@@ -5009,31 +5138,70 @@ function renderArticleHtml(art: any): string {
     }
   }
 
+  const heroFigureHtml = image
+    ? `
+        <figure class="my-6 sm:my-8 rounded-2xl overflow-hidden border border-stone-800 bg-stone-950">
+          ${renderResponsiveImgTag({
+            url: image,
+            alt: art.title || 'The Suburban Outpost Field Guide',
+            width: 1200,
+            height: 675,
+            sizes: '(max-width: 1024px) 100vw, 832px',
+            className: 'w-full h-52 sm:h-72 md:h-[380px] object-cover',
+            priority: true
+          })}
+          ${caption ? `<figcaption class="p-3 bg-stone-900 text-xs text-stone-300 font-serif italic border-t border-stone-800">${escapeHtml(caption)}</figcaption>` : ''}
+        </figure>
+      `
+    : '';
+
+  const customDiagramHtml = art.diagramImage
+    ? `
+        <figure class="my-8 rounded-2xl overflow-hidden border border-stone-800 bg-stone-950">
+          ${renderResponsiveImgTag({
+            url: art.diagramImage,
+            alt: art.diagramCaption || `Technical Schematic: ${art.title || ''}`,
+            width: 1200,
+            height: 675,
+            sizes: '(max-width: 1024px) 100vw, 832px',
+            className: 'w-full h-auto object-contain bg-stone-950',
+            priority: false
+          })}
+          ${art.diagramCaption ? `<figcaption class="p-3 bg-stone-900 text-xs text-stone-300 font-mono border-t border-stone-800">${escapeHtml(art.diagramCaption)}</figcaption>` : ''}
+        </figure>
+      `
+    : '';
+
   return wrapWithSsrShell(`
     <main class="max-w-4xl mx-auto px-4 py-5 sm:py-8">
       <article>
         <header class="mb-5 pb-4 border-b border-stone-800">
+          <nav aria-label="Breadcrumb" class="mb-2.5">
+            <ol class="flex flex-wrap items-center gap-1.5 text-xs font-mono text-stone-400">
+              <li><a href="/" class="text-stone-300 hover:text-amber-400">Home</a></li>
+              <li aria-hidden="true">/</li>
+              <li><a href="/category/${escapeHtml(categorySlug)}" class="text-stone-300 hover:text-amber-400">${escapeHtml(categoryName)}</a></li>
+              <li aria-hidden="true">/</li>
+              <li aria-current="page" class="text-amber-400 font-semibold">${escapeHtml(art.title)}</li>
+            </ol>
+          </nav>
           <div class="text-xs font-mono text-amber-400 tracking-wide mb-2">
-            <span>${art.category || 'Field Dispatch'}</span> &middot; <span>${readingTime}</span> &middot; <span>${publishedDate}</span>
+            <span>${escapeHtml(categoryName)}</span> &middot; <span>${escapeHtml(readingTime)}</span> &middot; <span>${escapeHtml(publishedDate)}</span>
           </div>
-          <h1 class="font-serif text-2xl sm:text-4xl font-extrabold text-stone-100 mb-2 leading-tight">${art.title}</h1>
-          ${art.subtitle ? `<p class="text-base sm:text-lg text-stone-300 leading-snug mb-3">${art.subtitle}</p>` : ''}
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-400">
-            <span>Written by <strong class="text-stone-200">${authorName}</strong> &middot; ${authorRole}</span>
+          <h1 class="font-serif text-2xl sm:text-4xl font-extrabold text-stone-100 mb-2 leading-tight">${escapeHtml(art.title)}</h1>
+          ${art.subtitle ? `<p class="text-base sm:text-lg text-stone-300 leading-snug mb-3">${escapeHtml(art.subtitle)}</p>` : ''}
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-300">
+            <span>Written by <a href="/about" class="font-bold text-stone-100 hover:text-amber-400 underline">${escapeHtml(authorName)}</a> &middot; ${escapeHtml(authorRole)}</span>
           </div>
         </header>
+
+        ${heroFigureHtml}
 
         <div class="article-content space-y-4 text-stone-300 text-base sm:text-lg leading-relaxed max-w-3xl">
           ${bodyHtml}
         </div>
 
-        ${image ? `
-        <figure class="my-8 rounded-2xl overflow-hidden border border-stone-800">
-          <img src="${image}" alt="${art.title}" class="w-full h-auto max-h-[420px] object-cover" />
-          ${caption ? `<figcaption class="p-3 bg-stone-900 text-xs text-stone-400 font-serif italic border-t border-stone-800">${caption}</figcaption>` : ''}
-        </figure>
-        ` : ''}
-
+        ${customDiagramHtml}
         ${productsHtml}
         ${internalLinksHtml}
         ${faqsHtml}
@@ -5043,14 +5211,56 @@ function renderArticleHtml(art: any): string {
 }
 
 function renderHomepageHtml(): string {
-  const listItems = ARTICLES_STORE.map(a => `
+  const heroArticle = ARTICLES_STORE[0];
+  const restArticles = ARTICLES_STORE.slice(1);
+
+  const heroHtml = heroArticle
+    ? `
+      <article class="p-5 sm:p-6 rounded-2xl bg-stone-900 border border-stone-800 mb-8">
+        ${heroArticle.featuredImage ? `
+          <div class="mb-4 rounded-xl overflow-hidden bg-stone-950">
+            ${renderResponsiveImgTag({
+              url: heroArticle.featuredImage,
+              alt: heroArticle.title,
+              width: 1200,
+              height: 675,
+              sizes: '(max-width: 1024px) 100vw, 720px',
+              className: 'w-full h-52 sm:h-80 object-cover',
+              priority: true
+            })}
+          </div>
+        ` : ''}
+        <div class="text-xs font-mono text-amber-500 mb-1 uppercase">Featured Dispatch &bull; ${escapeHtml(heroArticle.category || 'Guide')} &bull; ${escapeHtml(heroArticle.readingTime || computeReadingTime(heroArticle.contentMarkdown))}</div>
+        <h2 class="text-2xl sm:text-3xl font-serif font-bold text-stone-100 mb-2">
+          <a href="/articles/${escapeHtml(heroArticle.slug)}" class="hover:text-amber-400">${escapeHtml(heroArticle.title)}</a>
+        </h2>
+        <p class="text-stone-300 text-sm sm:text-base mb-3">${escapeHtml(heroArticle.summary || heroArticle.subtitle || '')}</p>
+        <a href="/articles/${escapeHtml(heroArticle.slug)}" class="text-xs font-mono text-amber-400 font-semibold underline">Read Field Guide &rarr;</a>
+      </article>
+    `
+    : '';
+
+  const listItems = restArticles.map(a => `
     <article class="p-5 rounded-2xl bg-stone-900 border border-stone-800 mb-6">
-      <div class="text-xs font-mono text-amber-500 mb-1 uppercase">${a.category || 'Guide'} &bull; ${a.readingTime || '10 min'}</div>
+      ${a.featuredImage ? `
+        <div class="mb-4 rounded-xl overflow-hidden bg-stone-950">
+          ${renderResponsiveImgTag({
+            url: a.featuredImage,
+            alt: a.title,
+            width: 800,
+            height: 450,
+            sizes: '(max-width: 768px) 100vw, 420px',
+            className: 'w-full h-44 sm:h-52 object-cover',
+            priority: false
+          })}
+        </div>
+      ` : ''}
+      <div class="text-xs font-mono text-amber-500 mb-1 uppercase">${escapeHtml(a.category || 'Guide')} &bull; ${escapeHtml(a.readingTime || computeReadingTime(a.contentMarkdown))}</div>
       <h2 class="text-2xl font-serif font-bold text-stone-100 mb-2">
-        <a href="/articles/${a.slug}" class="hover:text-amber-400">${a.title}</a>
+        <a href="/articles/${escapeHtml(a.slug)}" class="hover:text-amber-400">${escapeHtml(a.title)}</a>
       </h2>
-      <p class="text-stone-300 text-sm mb-3">${a.summary || a.subtitle || ''}</p>
-      <a href="/articles/${a.slug}" class="text-xs font-mono text-amber-400 font-semibold underline">Read Field Guide &rarr;</a>
+      <p class="text-stone-300 text-sm mb-3">${escapeHtml(a.summary || a.subtitle || '')}</p>
+      <a href="/articles/${escapeHtml(a.slug)}" class="text-xs font-mono text-amber-400 font-semibold underline">Read Field Guide &rarr;</a>
     </article>
   `).join('');
 
@@ -5064,6 +5274,7 @@ function renderHomepageHtml(): string {
           <a href="/about" class="px-4 py-2 rounded-xl border border-stone-700 text-stone-200">About &amp; Editorial Standards</a>
         </div>
       </header>
+      ${heroHtml}
       <section class="latest-dispatches">
         <h2 class="text-xl font-serif font-bold text-stone-200 pb-3 mb-6 border-b border-stone-800">Complete Field Guide Library (${ARTICLES_STORE.length} Guides)</h2>
         ${listItems}
@@ -5123,8 +5334,8 @@ function renderInstitutionalHtml(cleanPath: string): string {
   } else if (cleanPath === '/editorial') {
     pageContent = `
       <header class="mb-8 border-b border-stone-800 pb-6">
-        <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Standards & Protocol • Quality Assurance</div>
-        <h1 class="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">Editorial Policy & Testing Standards</h1>
+        <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Standards &amp; Protocol &bull; Quality Assurance</div>
+        <h1 class="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">Editorial Policy &amp; Testing Standards</h1>
         <p class="text-lg text-stone-300 font-light leading-relaxed">Our editorial commitment to technical accuracy, physical load testing, and total independence from manufacturers.</p>
       </header>
 
@@ -5132,7 +5343,7 @@ function renderInstitutionalHtml(cleanPath: string): string {
         <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">1. Editorial Independence</h2>
         <p>The Suburban Outpost maintains strict editorial independence. Our reviews, hardware recommendations, and construction blueprints are generated solely based on technical merit, measured performance, and safety metrics. No manufacturer, distributor, or advertiser ever receives preferential coverage, positive reviews, or guaranteed placement.</p>
 
-        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">2. Physical Bench & Field Testing Protocol</h2>
+        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">2. Physical Bench &amp; Field Testing Protocol</h2>
         <p>When our team reviews battery systems, inverters, rainwater filters, or wood stoves, we adhere to repeatable empirical tests:</p>
         <ul class="list-disc pl-6 space-y-2 text-stone-300">
           <li><strong>Electrical Load Capacity:</strong> We verify inverter surge claims and continuous watt output using calibrated resistive and inductive heat loads, monitoring thermal dissipation with FLIR thermal imaging.</li>
@@ -5140,32 +5351,32 @@ function renderInstitutionalHtml(cleanPath: string): string {
           <li><strong>Filtration Verification:</strong> Gravity-fed water purifiers are evaluated against turbidity and NSF/ANSI microbiological standards.</li>
         </ul>
 
-        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">3. Fact-Checking & Safety Verification</h2>
+        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">3. Fact-Checking &amp; Safety Verification</h2>
         <p>Every article published on The Suburban Outpost undergoes technical cross-referencing against the <em>National Electrical Code (NFPA 70)</em>, <em>International Residential Code (IRC)</em>, and EPA emissions registries. Schematics are reviewed to ensure wire gauge (AWG), overcurrent protection devices (circuit breakers and Class T fuses), and grounding conductor sizing comply with industry safety standards.</p>
 
-        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">4. Corrections & Errata Policy</h2>
+        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">4. Corrections &amp; Errata Policy</h2>
         <p>When an error, outdated component ASIN, or code amendment is brought to our attention, we investigate immediately. Verified technical corrections are updated directly in the guide with an errata note. Readers and engineers are encouraged to submit corrections directly to <a href="mailto:editorial@thesuburbanoutpost.com" class="text-amber-400 underline">editorial@thesuburbanoutpost.com</a>.</p>
       </section>
     `;
   } else if (cleanPath === '/affiliate') {
     pageContent = `
       <header class="mb-8 border-b border-stone-800 pb-6">
-        <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">FTC 16 CFR § 255 • Monetization Disclosure</div>
-        <h1 class="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">Affiliate & Advertising Disclosure</h1>
+        <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">FTC 16 CFR &sect; 255 &bull; Monetization Disclosure</div>
+        <h1 class="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">Affiliate &amp; Advertising Disclosure</h1>
         <p class="text-lg text-stone-300 font-light leading-relaxed">Full transparency regarding how The Suburban Outpost earns revenue to fund independent hardware bench testing.</p>
       </header>
 
       <section class="space-y-6 text-stone-300 text-base sm:text-lg leading-relaxed">
         <div class="p-5 rounded-2xl border border-amber-500/30 bg-amber-950/20 text-stone-200 mb-6">
           <p class="font-semibold text-amber-300 mb-1">FTC Compliance Statement</p>
-          <p class="text-sm">In compliance with the Federal Trade Commission (FTC) guidelines (16 CFR § 255), please assume that any outbound link to a product on The Suburban Outpost may be an affiliate or sponsored link from which we earn a commission at no additional cost to you.</p>
+          <p class="text-sm">In compliance with the Federal Trade Commission (FTC) guidelines (16 CFR &sect; 255), please assume that any outbound link to a product on The Suburban Outpost may be an affiliate or sponsored link from which we earn a commission at no additional cost to you.</p>
         </div>
 
         <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">Amazon Associates Program</h2>
         <p><strong>The Suburban Outpost</strong> is a participant in the Amazon Services LLC Associates Program, an affiliate advertising program designed to provide a means for sites to earn advertising fees by advertising and linking to Amazon.com and affiliated sites. As an Amazon Associate, we earn from qualifying purchases using our partner tag <code class="bg-stone-900 text-amber-400 px-2 py-0.5 rounded font-mono">thesuburban0b-20</code>.</p>
 
         <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">Google AdSense Network</h2>
-        <p>This website displays contextual online banner advertisements served by the Google AdSense network (<code class="bg-stone-900 text-amber-400 px-2 py-0.5 rounded font-mono">pub-7519914520551172</code>). These advertisements are automatically generated based on the content of the page and the user's browsing preferences. Google and third-party advertising vendors use cookies to serve personalized ads based on past visits.</p>
+        <p>This website displays contextual online banner advertisements served by the Google AdSense network (<code class="bg-stone-900 text-amber-400 px-2 py-0.5 rounded font-mono">pub-7519914520551172</code>). These advertisements are automatically generated based on the content of the page and the user&#39;s browsing preferences. Google and third-party advertising vendors use cookies to serve personalized ads based on past visits.</p>
 
         <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">Strict Separation Between Revenue and Editorial Verdicts</h2>
         <p>Our participation in affiliate programs and ad networks never influences our testing conclusions, wiring warnings, or product ratings. We routinely discourage readers from purchasing unreliable or dangerous products, regardless of whether those products offer high affiliate commissions. We only recommend hardware that we have either bench tested ourselves or thoroughly verified against manufacturer technical specification sheets and regulatory listings (UL, ETL, EPA).</p>
@@ -5174,7 +5385,7 @@ function renderInstitutionalHtml(cleanPath: string): string {
   } else if (cleanPath === '/privacy') {
     pageContent = `
       <header class="mb-8 border-b border-stone-800 pb-6">
-        <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Legal Compliance • Updated 2026</div>
+        <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Legal Compliance &bull; Updated 2026</div>
         <h1 class="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">Privacy Policy</h1>
         <p class="text-lg text-stone-300 font-light leading-relaxed">How The Suburban Outpost collects, manages, and protects your information, including cookies and advertising disclosures.</p>
       </header>
@@ -5183,15 +5394,15 @@ function renderInstitutionalHtml(cleanPath: string): string {
         <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">1. Information We Collect</h2>
         <p>When you visit <strong>thesuburbanoutpost.com</strong>, our web servers automatically log standard technical data transmitted by your browser. This includes your Internet Protocol (IP) address, browser type and version, referral source, pages viewed, time spent on pages, and timestamp of the visit. This telemetry is utilized exclusively for server diagnostics, DDOS mitigation, and optimizing site performance.</p>
 
-        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">2. Google AdSense & DoubleClick DART Cookies</h2>
-        <p>We partner with Google AdSense to display contextual and personalized advertising. Third-party vendors, including Google, use cookies to serve ads based on a user's prior visits to our website or other websites on the Internet.</p>
+        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">2. Google AdSense &amp; DoubleClick DART Cookies</h2>
+        <p>We partner with Google AdSense to display contextual and personalized advertising. Third-party vendors, including Google, use cookies to serve ads based on a user&#39;s prior visits to our website or other websites on the Internet.</p>
         <ul class="list-disc pl-6 space-y-2 text-stone-300">
-          <li>Google's use of advertising cookies enables it and its partners to serve ads to our users based on their visit to our sites and/or other sites on the Internet.</li>
+          <li>Google&#39;s use of advertising cookies enables it and its partners to serve ads to our users based on their visit to our sites and/or other sites on the Internet.</li>
           <li>Users may opt out of personalized advertising by visiting <a href="https://www.google.com/settings/ads" target="_blank" rel="noopener" class="text-amber-400 underline font-semibold">Google Ads Settings</a>.</li>
-          <li>Alternatively, you can opt out of a third-party vendor's use of cookies for personalized advertising by visiting the Network Advertising Initiative opt-out page at <a href="https://www.aboutads.info" target="_blank" rel="noopener" class="text-amber-400 underline font-semibold">www.aboutads.info</a>.</li>
+          <li>Alternatively, you can opt out of a third-party vendor&#39;s use of cookies for personalized advertising by visiting the Network Advertising Initiative opt-out page at <a href="https://www.aboutads.info" target="_blank" rel="noopener" class="text-amber-400 underline font-semibold">www.aboutads.info</a>.</li>
         </ul>
 
-        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">3. Affiliate Links & Tracking Cookies</h2>
+        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">3. Affiliate Links &amp; Tracking Cookies</h2>
         <p>When you click on an outbound affiliate link (e.g., to Amazon.com), a tracking cookie is deposited on your browser by the respective merchant platform. This cookie informs the vendor that the referral originated from The Suburban Outpost. No personally identifiable information (PII) is accessed or retained by The Suburban Outpost during this transaction.</p>
 
         <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">4. GDPR and CCPA/CPRA Privacy Rights</h2>
@@ -5201,7 +5412,7 @@ function renderInstitutionalHtml(cleanPath: string): string {
   } else if (cleanPath === '/contact') {
     pageContent = `
       <header class="mb-8 border-b border-stone-800 pb-6">
-        <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Direct Communications • Inquiries & Support</div>
+        <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Direct Communications &bull; Inquiries &amp; Support</div>
         <h1 class="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">Contact The Suburban Outpost</h1>
         <p class="text-lg text-stone-300 font-light leading-relaxed">Reach our engineering desk, field test editors, or business and compliance department.</p>
       </header>
@@ -5211,19 +5422,19 @@ function renderInstitutionalHtml(cleanPath: string): string {
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 my-8">
           <div class="p-6 rounded-2xl border border-stone-800 bg-stone-900/60">
-            <h3 class="font-serif font-bold text-amber-400 text-lg mb-2">Editorial & Schematics Inquiries</h3>
+            <h3 class="font-serif font-bold text-amber-400 text-lg mb-2">Editorial &amp; Schematics Inquiries</h3>
             <p class="text-sm text-stone-400 mb-4">For questions regarding battery sizing calculators, code interpretations (NEC NFPA 70), or article corrections:</p>
             <a href="mailto:editorial@thesuburbanoutpost.com" class="text-amber-300 font-mono text-sm underline font-semibold">editorial@thesuburbanoutpost.com</a>
           </div>
 
           <div class="p-6 rounded-2xl border border-stone-800 bg-stone-900/60">
-            <h3 class="font-serif font-bold text-amber-400 text-lg mb-2">Advertising, Compliance & Legal</h3>
+            <h3 class="font-serif font-bold text-amber-400 text-lg mb-2">Advertising, Compliance &amp; Legal</h3>
             <p class="text-sm text-stone-400 mb-4">For advertising verification (ads.txt, AdSense), affiliate inquiries, or copyright matters:</p>
             <a href="mailto:editorial@thesuburbanoutpost.com" class="text-amber-300 font-mono text-sm underline font-semibold">editorial@thesuburbanoutpost.com</a>
           </div>
         </div>
 
-        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">Operating Location & Jurisdiction</h2>
+        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">Operating Location &amp; Jurisdiction</h2>
         <p>The Suburban Outpost is based in the United States and focuses its engineering analyses on North American residential building codes (IRC, IBC, NEC, UPC). While principles of solar generation and water purification apply globally, electrical voltages (120V/240V split-phase 60Hz) and municipal permitting referenced across this site reflect U.S. and Canadian residential standards.</p>
 
         <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">Response Time Commitment</h2>
@@ -5233,21 +5444,21 @@ function renderInstitutionalHtml(cleanPath: string): string {
   } else if (cleanPath === '/terms') {
     pageContent = `
       <header class="mb-8 border-b border-stone-800 pb-6">
-        <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Terms of Service • Safety & Legal Notice</div>
-        <h1 class="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">Terms of Service & Engineering Disclaimers</h1>
+        <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Terms of Service &bull; Safety &amp; Legal Notice</div>
+        <h1 class="font-serif text-3xl sm:text-5xl font-extrabold text-stone-100 mb-4 leading-tight">Terms of Service &amp; Engineering Disclaimers</h1>
         <p class="text-lg text-stone-300 font-light leading-relaxed">Essential safety warnings, educational limitations, and terms governing your use of The Suburban Outpost.</p>
       </header>
 
       <section class="space-y-6 text-stone-300 text-base sm:text-lg leading-relaxed">
         <div class="p-6 rounded-2xl border border-red-900/60 bg-red-950/20 text-stone-200 mb-6">
-          <h3 class="font-bold text-red-400 text-lg mb-2">CRITICAL HIGH-VOLTAGE & COMBUSTION SAFETY NOTICE</h3>
+          <h3 class="font-bold text-red-400 text-lg mb-2">CRITICAL HIGH-VOLTAGE &amp; COMBUSTION SAFETY NOTICE</h3>
           <p class="text-sm leading-relaxed">Working with high-voltage alternating current (120V/240V AC), high-amperage direct current (12V/24V/48V DC battery banks), pressurized plumbing, and wood/solid fuel heating systems carries substantial risk of severe electric shock, arc flash, explosion, structural fire, carbon monoxide poisoning, and death. All content on this site is provided for educational and illustrative purposes only.</p>
         </div>
 
-        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">1. Educational & Informational Purpose Only</h2>
+        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">1. Educational &amp; Informational Purpose Only</h2>
         <p>The Suburban Outpost publishes technical research, blueprints, and calculators to foster residential self-reliance. However, neither The Suburban Outpost nor its authors are licensed structural engineers, electrical contractors, or master plumbers in your municipal jurisdiction. Consult a licensed, insured contractor and your local building department before modifying service panels, gas lines, or load-bearing structures.</p>
 
-        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">2. Building Codes & Permitting Responsibilities</h2>
+        <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">2. Building Codes &amp; Permitting Responsibilities</h2>
         <p>Zoning ordinances, Homeowner Association (HOA) covenants, and building codes vary significantly across states, counties, and townships. It is the sole legal responsibility of the homeowner or property owner to pull required municipal permits, schedule rough-in and final inspections, and verify that installations comply with the current National Electrical Code (NFPA 70), International Residential Code (IRC), and local environmental regulations.</p>
 
         <h2 class="font-serif text-2xl font-bold text-amber-200 mt-8 mb-3">3. Limitation of Liability</h2>
@@ -5285,7 +5496,7 @@ const SSR_CATEGORY_INTROS: Record<string, string> = {
     'Suburban off-grid upgrades succeed or fail based on local permitting, utility interconnection rules, and neighborhood covenants. Our Legal & Codes library examines municipal grid-disconnection ordinances, NEC Article 702 standby transfer requirements, state rainwater harvesting protections, federal OTARD rules, and HOA architectural review boundaries. Use these plain-English code references to prepare informed questions for licensed electricians, plumbers, and local building inspectors before starting permitted residential work.'
 };
 
-function renderCategoryHtml(catSlug: string): { catName: string; html: string } {
+function renderCategoryHtml(catSlug: string): { catName: string; canonicalSlug: string; heroArticle: any; html: string } {
   const slugMap: Record<string, string> = {
     'urban-and-fringe': 'Urban & Fringe',
     'urban-fringe': 'Urban & Fringe',
@@ -5299,28 +5510,82 @@ function renderCategoryHtml(catSlug: string): { catName: string; html: string } 
     'legal-codes': 'Legal & Codes',
   };
   const catName = slugMap[catSlug.toLowerCase()] || catSlug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  const canonicalSlug = getCanonicalCategorySlug(catName);
   const matching = ARTICLES_STORE.filter(a => (a.category || '').toLowerCase() === catName.toLowerCase());
+  const displayList = matching.length > 0 ? matching : ARTICLES_STORE.slice(0, 10);
+  const heroArticle = displayList[0] || ARTICLES_STORE[0];
+  const restArticles = displayList.slice(1);
   const introText = SSR_CATEGORY_INTROS[catName] || `Sizing math, hardware comparisons, and code-aware off-grid guides for ${catName.toLowerCase()} in suburban and urban fringe homes.`;
-  const listItems = (matching.length > 0 ? matching : ARTICLES_STORE.slice(0, 10)).map(a => `
+
+  const heroHtml = heroArticle
+    ? `
+      <article class="p-5 sm:p-6 rounded-2xl bg-stone-900 border border-stone-800 mb-8">
+        ${heroArticle.featuredImage ? `
+          <div class="mb-4 rounded-xl overflow-hidden bg-stone-950">
+            ${renderResponsiveImgTag({
+              url: heroArticle.featuredImage,
+              alt: heroArticle.title,
+              width: 1200,
+              height: 675,
+              sizes: '(max-width: 1024px) 100vw, 720px',
+              className: 'w-full h-52 sm:h-80 object-cover',
+              priority: true
+            })}
+          </div>
+        ` : ''}
+        <div class="text-xs font-mono text-amber-500 mb-1 uppercase">Featured Dispatch &bull; ${escapeHtml(heroArticle.category || catName)} &bull; ${escapeHtml(heroArticle.readingTime || computeReadingTime(heroArticle.contentMarkdown))}</div>
+        <h2 class="text-2xl sm:text-3xl font-serif font-bold text-stone-100 mb-2">
+          <a href="/articles/${escapeHtml(heroArticle.slug)}" class="hover:text-amber-400">${escapeHtml(heroArticle.title)}</a>
+        </h2>
+        <p class="text-stone-300 text-sm sm:text-base mb-3">${escapeHtml(heroArticle.summary || heroArticle.subtitle || '')}</p>
+        <a href="/articles/${escapeHtml(heroArticle.slug)}" class="text-xs font-mono text-amber-400 font-semibold underline">Read Field Guide &rarr;</a>
+      </article>
+    `
+    : '';
+
+  const listItems = restArticles.map(a => `
     <article class="p-5 rounded-2xl bg-stone-900 border border-stone-800 mb-6">
-      <div class="text-xs font-mono text-amber-500 mb-1 uppercase">${a.category || catName} &bull; ${a.readingTime || '12 min read'}</div>
+      ${a.featuredImage ? `
+        <div class="mb-4 rounded-xl overflow-hidden bg-stone-950">
+          ${renderResponsiveImgTag({
+            url: a.featuredImage,
+            alt: a.title,
+            width: 800,
+            height: 450,
+            sizes: '(max-width: 768px) 100vw, 420px',
+            className: 'w-full h-44 sm:h-52 object-cover',
+            priority: false
+          })}
+        </div>
+      ` : ''}
+      <div class="text-xs font-mono text-amber-500 mb-1 uppercase">${escapeHtml(a.category || catName)} &bull; ${escapeHtml(a.readingTime || computeReadingTime(a.contentMarkdown))}</div>
       <h2 class="text-2xl font-serif font-bold text-stone-100 mb-2">
-        <a href="/articles/${a.slug}" class="hover:text-amber-400">${a.title}</a>
+        <a href="/articles/${escapeHtml(a.slug)}" class="hover:text-amber-400">${escapeHtml(a.title)}</a>
       </h2>
-      <p class="text-stone-300 text-sm mb-3">${a.summary || a.subtitle || ''}</p>
-      <a href="/articles/${a.slug}" class="text-xs font-mono text-amber-400 font-semibold underline">Read Field Guide &rarr;</a>
+      <p class="text-stone-300 text-sm mb-3">${escapeHtml(a.summary || a.subtitle || '')}</p>
+      <a href="/articles/${escapeHtml(a.slug)}" class="text-xs font-mono text-amber-400 font-semibold underline">Read Field Guide &rarr;</a>
     </article>
   `).join('');
 
   return {
     catName,
+    canonicalSlug,
+    heroArticle,
     html: wrapWithSsrShell(`
       <main class="max-w-5xl mx-auto px-4 py-8 sm:py-12">
         <header class="mb-10 border-b border-stone-800 pb-6">
+          <nav aria-label="Breadcrumb" class="mb-3">
+            <ol class="flex flex-wrap items-center gap-1.5 text-xs font-mono text-stone-400">
+              <li><a href="/" class="text-stone-300 hover:text-amber-400">Home</a></li>
+              <li aria-hidden="true">/</li>
+              <li aria-current="page" class="text-amber-400 font-semibold">${escapeHtml(catName)}</li>
+            </ol>
+          </nav>
           <div class="text-xs font-mono text-amber-500 uppercase tracking-wider mb-2">Category Field Guide Archive</div>
-          <h1 class="text-3xl sm:text-5xl font-serif font-extrabold text-stone-100 mb-3">${catName} Field Guides</h1>
-          <p class="text-base sm:text-lg text-stone-300 max-w-4xl leading-relaxed">${introText}</p>
+          <h1 class="text-3xl sm:text-5xl font-serif font-extrabold text-stone-100 mb-3">${escapeHtml(catName)} Field Guides</h1>
+          <p class="text-base sm:text-lg text-stone-300 max-w-4xl leading-relaxed">${escapeHtml(introText)}</p>
         </header>
+        ${heroHtml}
         <section class="category-dispatches">
           ${listItems}
         </section>
@@ -5368,29 +5633,13 @@ function safeSerializeJson(data: unknown): string {
     .replace(/\u2029/g, '\\u2029');
 }
 
-function optimizeUnsplashUrlServer(url: string, width: number, quality = 75): string {
-  if (!url || !url.includes('images.unsplash.com')) return url || '';
-  try {
-    const parsed = new URL(url);
-    parsed.searchParams.set('auto', 'format');
-    parsed.searchParams.set('fit', 'crop');
-    parsed.searchParams.set('fm', 'webp');
-    parsed.searchParams.set('w', String(width));
-    parsed.searchParams.set('q', String(quality));
-    return parsed.toString();
-  } catch {
-    return url;
-  }
-}
-
 function buildHeroImagePreloadTag(rawUrl: string | undefined, sizes: string): string {
   if (!rawUrl) return '';
-  if (rawUrl.includes('images.unsplash.com')) {
-    const href = optimizeUnsplashUrlServer(rawUrl, 800);
-    const srcset = `${optimizeUnsplashUrlServer(rawUrl, 480)} 480w, ${optimizeUnsplashUrlServer(rawUrl, 800)} 800w, ${optimizeUnsplashUrlServer(rawUrl, 1200)} 1200w`;
-    return `\n    <link rel="preload" as="image" href="${href.replace(/&/g, '&amp;')}" imagesrcset="${srcset.replace(/&/g, '&amp;')}" imagesizes="${sizes}" fetchpriority="high" />`;
+  const spec = buildResponsiveImage(rawUrl, { width: 1200, height: 675 });
+  if (spec.srcSet) {
+    return `\n    <link rel="preload" as="image" href="${escapeHtml(spec.src)}" imagesrcset="${escapeHtml(spec.srcSet)}" imagesizes="${escapeHtml(sizes)}" fetchpriority="high" />`;
   }
-  return `\n    <link rel="preload" as="image" href="${rawUrl.replace(/"/g, '&quot;')}" fetchpriority="high" />`;
+  return `\n    <link rel="preload" as="image" href="${escapeHtml(spec.src)}" fetchpriority="high" />`;
 }
 
 // Lightweight article feed metadata injected as window.__INITIAL_ARTICLES__ on public reader routes (P0.1)
@@ -5404,7 +5653,7 @@ function getLightweightInitialArticles() {
     category: a.category || 'Urban & Fringe',
     publishedAt: a.publishedAt || '',
     updatedAt: a.updatedAt || a.publishedAt || '',
-    readingTime: a.readingTime || '10 min read',
+    readingTime: a.readingTime || computeReadingTime(a.contentMarkdown),
     featuredImage: a.featuredImage || '',
     primaryKeyword: a.primaryKeyword || '',
     author: {
@@ -5484,15 +5733,19 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
     const slug = articleMatch[1];
     const art = ARTICLES_STORE.find(a => a.slug === slug);
     if (art) {
+      sanitizeArticleReadingTime(art);
       canonicalUrl = `https://thesuburbanoutpost.com/articles/${art.slug}`;
       title = `${art.title} | The Suburban Outpost`;
       const rawDesc = art.metaDescription || art.summary || art.subtitle || '';
-      description = rawDesc.replace(/"/g, '&quot;');
+      description = rawDesc;
       ogType = 'article';
       ogImage = art.featuredImage || 'https://thesuburbanoutpost.com/og-default.png';
 
       // Pre-render the full article content directly into the SSR body
       ssrBodyHtml = renderArticleHtml(art);
+
+      const categoryName = art.category || 'Field Dispatch';
+      const categorySlug = getCanonicalCategorySlug(categoryName);
 
       const schemaArticle = {
         "@context": "https://schema.org",
@@ -5508,7 +5761,9 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
         "dateModified": art.updatedAt || art.publishedAt || new Date().toISOString(),
         "author": {
           "@type": "Person",
-          "name": art.author?.name || "Roger Sikes"
+          "name": art.author?.name || "Roger Sikes",
+          "url": "https://thesuburbanoutpost.com/about",
+          "jobTitle": art.author?.role || "Founder & Lead Editor"
         },
         "publisher": {
           "@type": "Organization",
@@ -5520,6 +5775,31 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
             "height": 512
           }
         }
+      };
+
+      const schemaBreadcrumb = {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "https://thesuburbanoutpost.com/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": categoryName,
+            "item": `https://thesuburbanoutpost.com/category/${categorySlug}`
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": art.title,
+            "item": canonicalUrl
+          }
+        ]
       };
 
       let faqSchema = null;
@@ -5539,7 +5819,11 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
         };
       }
 
-      structuredDataScripts = `\n    <script type="application/ld+json">\n${safeSerializeJson(schemaArticle)}\n    </script>`;
+      const articleHeroPreload = art.featuredImage
+        ? buildHeroImagePreloadTag(art.featuredImage, '(max-width: 1024px) 100vw, 832px')
+        : '';
+
+      structuredDataScripts = `${articleHeroPreload}\n    <script type="application/ld+json">\n${safeSerializeJson(schemaArticle)}\n    </script>\n    <script type="application/ld+json">\n${safeSerializeJson(schemaBreadcrumb)}\n    </script>`;
       if (faqSchema) {
         structuredDataScripts += `\n    <script type="application/ld+json">\n${safeSerializeJson(faqSchema)}\n    </script>`;
       }
@@ -5573,16 +5857,36 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
     structuredDataScripts = `\n    <script type="application/ld+json">\n${safeSerializeJson(schemaCalcApp)}\n    </script>`;
   } else if (cleanPath.startsWith('/category/')) {
     const catSlug = cleanPath.replace('/category/', '');
-    canonicalUrl = `https://thesuburbanoutpost.com/category/${catSlug}`;
     const catResult = renderCategoryHtml(catSlug);
+    canonicalUrl = `https://thesuburbanoutpost.com/category/${catResult.canonicalSlug}`;
     title = `${catResult.catName} Field Guides | The Suburban Outpost`;
     description = `Practical guides and residential blueprints for ${catResult.catName} in suburban lots and urban fringe homesteads.`;
     ssrBodyHtml = catResult.html;
     injectInitialArticlesFeed = true;
-    const catHero = ARTICLES_STORE.find(a => a.category === catResult.catName) || ARTICLES_STORE[0];
-    if (catHero?.featuredImage) {
-      structuredDataScripts += buildHeroImagePreloadTag(catHero.featuredImage, '(max-width: 1024px) 100vw, 720px');
-    }
+
+    const schemaCategoryBreadcrumb = {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://thesuburbanoutpost.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": catResult.catName,
+          "item": canonicalUrl
+        }
+      ]
+    };
+
+    const catHeroPreload = catResult.heroArticle?.featuredImage
+      ? buildHeroImagePreloadTag(catResult.heroArticle.featuredImage, '(max-width: 1024px) 100vw, 720px')
+      : '';
+    structuredDataScripts += `${catHeroPreload}\n    <script type="application/ld+json">\n${safeSerializeJson(schemaCategoryBreadcrumb)}\n    </script>`;
   } else if (cleanPath.startsWith('/admin') || cleanPath.startsWith('/console')) {
     canonicalUrl = `https://thesuburbanoutpost.com${cleanPath}`;
     title = 'Restricted Administration | The Suburban Outpost';
@@ -5647,54 +5951,60 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
   // Server-side GSC verification & analytics scripts (P2.2)
   const serverAnalyticsTags = buildServerAnalyticsHeadTags();
 
+  const safeTitle = escapeHtml(title);
+  const safeDescription = escapeHtml(description);
+  const safeCanonicalUrl = escapeHtml(canonicalUrl);
+  const safeOgType = escapeHtml(ogType);
+  const safeOgImage = escapeHtml(ogImage);
+
   let html = rawTemplate;
 
   // Title
-  html = html.replace(/<title>.*?<\/title>/i, `<title>${title}</title>`);
+  html = html.replace(/<title>.*?<\/title>/i, () => `<title>${safeTitle}</title>`);
 
   // Meta description
-  html = html.replace(/<meta\s+name=["']description["']\s+content=["'].*?["']\s*\/?>/i, `<meta name="description" content="${description}" />`);
+  html = html.replace(/<meta\s+name=["']description["']\s+content=["'].*?["']\s*\/?>/i, () => `<meta name="description" content="${safeDescription}" />`);
 
   // Canonical tag: Replace existing canonical tag
   if (/<link\s+rel=["']canonical["']/i.test(html)) {
-    html = html.replace(/<link\s+rel=["']canonical["']\s+href=["'].*?["']\s*\/?>/i, `<link rel="canonical" href="${canonicalUrl}" />`);
+    html = html.replace(/<link\s+rel=["']canonical["']\s+href=["'].*?["']\s*\/?>/i, () => `<link rel="canonical" href="${safeCanonicalUrl}" />`);
   } else {
-    html = html.replace('</head>', `    <link rel="canonical" href="${canonicalUrl}" />\n  </head>`);
+    html = html.replace('</head>', () => `    <link rel="canonical" href="${safeCanonicalUrl}" />\n  </head>`);
   }
 
   // OpenGraph tags
-  html = html.replace(/<meta\s+property=["']og:title["']\s+content=["'].*?["']\s*\/?>/i, `<meta property="og:title" content="${title}" />`);
-  html = html.replace(/<meta\s+property=["']og:description["']\s+content=["'].*?["']\s*\/?>/i, `<meta property="og:description" content="${description}" />`);
-  html = html.replace(/<meta\s+property=["']og:url["']\s+content=["'].*?["']\s*\/?>/i, `<meta property="og:url" content="${canonicalUrl}" />`);
-  html = html.replace(/<meta\s+property=["']og:type["']\s+content=["'].*?["']\s*\/?>/i, `<meta property="og:type" content="${ogType}" />`);
+  html = html.replace(/<meta\s+property=["']og:title["']\s+content=["'].*?["']\s*\/?>/i, () => `<meta property="og:title" content="${safeTitle}" />`);
+  html = html.replace(/<meta\s+property=["']og:description["']\s+content=["'].*?["']\s*\/?>/i, () => `<meta property="og:description" content="${safeDescription}" />`);
+  html = html.replace(/<meta\s+property=["']og:url["']\s+content=["'].*?["']\s*\/?>/i, () => `<meta property="og:url" content="${safeCanonicalUrl}" />`);
+  html = html.replace(/<meta\s+property=["']og:type["']\s+content=["'].*?["']\s*\/?>/i, () => `<meta property="og:type" content="${safeOgType}" />`);
 
   // Twitter tags
-  html = html.replace(/<meta\s+name=["']twitter:title["']\s+content=["'].*?["']\s*\/?>/i, `<meta name="twitter:title" content="${title}" />`);
-  html = html.replace(/<meta\s+name=["']twitter:description["']\s+content=["'].*?["']\s*\/?>/i, `<meta name="twitter:description" content="${description}" />`);
+  html = html.replace(/<meta\s+name=["']twitter:title["']\s+content=["'].*?["']\s*\/?>/i, () => `<meta name="twitter:title" content="${safeTitle}" />`);
+  html = html.replace(/<meta\s+name=["']twitter:description["']\s+content=["'].*?["']\s*\/?>/i, () => `<meta name="twitter:description" content="${safeDescription}" />`);
 
   // OG & Twitter Images
   if (ogImage) {
     if (html.includes('property="og:image"')) {
-      html = html.replace(/<meta\s+property=["']og:image["']\s+content=["'].*?["']\s*\/?>/i, `<meta property="og:image" content="${ogImage}" />`);
+      html = html.replace(/<meta\s+property=["']og:image["']\s+content=["'].*?["']\s*\/?>/i, () => `<meta property="og:image" content="${safeOgImage}" />`);
     } else {
-      html = html.replace('</head>', `    <meta property="og:image" content="${ogImage}" />\n  </head>`);
+      html = html.replace('</head>', () => `    <meta property="og:image" content="${safeOgImage}" />\n  </head>`);
     }
 
     if (html.includes('name="twitter:image"')) {
-      html = html.replace(/<meta\s+name=["']twitter:image["']\s+content=["'].*?["']\s*\/?>/i, `<meta name="twitter:image" content="${ogImage}" />`);
+      html = html.replace(/<meta\s+name=["']twitter:image["']\s+content=["'].*?["']\s*\/?>/i, () => `<meta name="twitter:image" content="${safeOgImage}" />`);
     } else {
-      html = html.replace('</head>', `    <meta name="twitter:image" content="${ogImage}" />\n  </head>`);
+      html = html.replace('</head>', () => `    <meta name="twitter:image" content="${safeOgImage}" />\n  </head>`);
     }
   }
 
   // Robots, Server Analytics & Structured Data / Hydration State
   if (robotsTag || serverAnalyticsTags || structuredDataScripts) {
-    html = html.replace('</head>', `${robotsTag}${serverAnalyticsTags}${structuredDataScripts}\n  </head>`);
+    html = html.replace('</head>', () => `${robotsTag}${serverAnalyticsTags}${structuredDataScripts}\n  </head>`);
   }
 
   // Inject Pre-rendered SSR Body into <div id="root"></div> for Googlebot & SEO Crawlers
   if (ssrBodyHtml) {
-    html = html.replace('<div id="root"></div>', `<div id="root">${ssrBodyHtml}</div>`);
+    html = html.replace('<div id="root"></div>', () => `<div id="root">${ssrBodyHtml}</div>`);
   }
 
   return html;
@@ -5716,8 +6026,9 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve(__dirname, 'dist/index.html'));
 
   if (isProd) {
-    // In production, serve Vite content-hashed assets with 1-year immutable browser caching
+    // In production, serve Vite content-hashed assets and self-hosted images with 1-year immutable caching
     app.use('/assets', express.static(path.join(__dirname, 'dist/assets'), { maxAge: '1y', immutable: true }));
+    app.use('/images', express.static(path.join(__dirname, 'dist/images'), { maxAge: '1y', immutable: true }));
     app.use(express.static(path.join(__dirname, 'dist'), { index: false, maxAge: '1d' }));
   }
 

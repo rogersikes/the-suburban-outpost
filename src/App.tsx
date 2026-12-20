@@ -744,6 +744,7 @@ export default function App() {
               article={selectedArticle}
               onBack={navigateToHome}
               onNavigateSlug={handleNavigateSlug}
+              onSelectCategory={(cat) => navigateToCategory(cat)}
             />
           </Suspense>
         ) : (
