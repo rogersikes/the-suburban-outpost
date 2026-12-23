@@ -11,8 +11,13 @@ import {
   doc, 
   setDoc, 
   getDocs, 
+  getDocFromServer,
   collection,
-  deleteDoc
+  deleteDoc,
+  onSnapshot,
+  query,
+  limit,
+  type Unsubscribe
 } from 'firebase/firestore';
 import { buildResponsiveImage } from './src/lib/images.ts';
 
@@ -1291,6 +1296,59 @@ try {
   console.warn("[Firestore] Initialization error:", err.message);
 }
 
+enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write'
+}
+
+interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: Array<{ providerId?: string | null; email?: string | null }>;
+  };
+}
+
+function logFirestoreError(error: unknown, operationType: OperationType, path: string | null): void {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
+    authInfo: {
+      userId: null,
+      email: null,
+      emailVerified: null,
+      isAnonymous: null,
+      tenantId: null,
+      providerInfo: []
+    }
+  };
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+}
+
+async function testFirestoreConnection(): Promise<void> {
+  if (!firestoreDb) return;
+  try {
+    await getDocFromServer(doc(firestoreDb, 'system', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('[Firestore] Please check your Firebase configuration (client is offline).');
+    } else {
+      logFirestoreError(error, OperationType.GET, 'system/connection');
+    }
+  }
+}
+
 async function syncArticleToFirestore(article: any) {
   if (!firestoreDb || !article || !article.slug) return;
   try {
@@ -1298,7 +1356,7 @@ async function syncArticleToFirestore(article: any) {
     await setDoc(articleRef, article, { merge: true });
     console.log(`[Firestore] Successfully persisted: ${article.slug}`);
   } catch (err: any) {
-    console.warn(`[Firestore] Could not persist ${article.slug}:`, err.message);
+    logFirestoreError(err, OperationType.WRITE, `articles/${article.slug}`);
   }
 }
 
@@ -1482,58 +1540,210 @@ function pruneRetiredArticlesFromMemory(): number {
   return removed;
 }
 
+function upsertArticleInStore(art: any): void {
+  if (!art || !art.slug) return;
+  sanitizeArticleProducts(art);
+  sanitizeArticleAuthor(art);
+  sanitizeArticleReadingTime(art);
+  ARTICLES_STORE = getSortedUniqueArticles([
+    art,
+    ...ARTICLES_STORE.filter(a => a.slug !== art.slug)
+  ]);
+}
+
+let vaultSaveTimer: NodeJS.Timeout | null = null;
+function scheduleVaultSaveToDisk(): void {
+  if (vaultSaveTimer) clearTimeout(vaultSaveTimer);
+  vaultSaveTimer = setTimeout(() => {
+    vaultSaveTimer = null;
+    saveVaultToDisk();
+  }, 1500);
+}
+
+let redirectsSaveTimer: NodeJS.Timeout | null = null;
+function scheduleRedirectsSaveToDisk(): void {
+  if (redirectsSaveTimer) clearTimeout(redirectsSaveTimer);
+  redirectsSaveTimer = setTimeout(() => {
+    redirectsSaveTimer = null;
+    saveRedirectsToDisk();
+  }, 1500);
+}
+
+let unsubscribeArticlesListener: Unsubscribe | null = null;
+let unsubscribeRedirectsListener: Unsubscribe | null = null;
+let realtimeSyncActive = false;
+
+// Real-time Firestore listeners keep in-memory SSR/API state synchronized across Cloud Run instances & preview containers
+// CRITICAL: Never writes back to Firestore inside onSnapshot callbacks (prevents write loops and saves quota)
+function startFirestoreRealtimeListeners(): void {
+  if (!firestoreDb) return;
+
+  if (unsubscribeArticlesListener) {
+    unsubscribeArticlesListener();
+    unsubscribeArticlesListener = null;
+  }
+  if (unsubscribeRedirectsListener) {
+    unsubscribeRedirectsListener();
+    unsubscribeRedirectsListener = null;
+  }
+
+  const articlesQuery = query(collection(firestoreDb, 'articles'), limit(500));
+  unsubscribeArticlesListener = onSnapshot(
+    articlesQuery,
+    (snapshot) => {
+      let changed = false;
+      const bySlug = new Map<string, any>();
+      for (const existing of ARTICLES_STORE) {
+        if (existing?.slug && !REDIRECTS_STORE[existing.slug]) {
+          bySlug.set(existing.slug, existing);
+        }
+      }
+
+      for (const change of snapshot.docChanges()) {
+        const data = change.doc.data();
+        const slugKey = data?.slug || change.doc.id;
+        if (!slugKey) continue;
+
+        if (change.type === 'removed' || REDIRECTS_STORE[slugKey] || REDIRECTS_STORE[change.doc.id]) {
+          if (bySlug.delete(slugKey)) {
+            changed = true;
+          }
+          continue;
+        }
+
+        // Firestore is authoritative: merge cloud updates into memory without writing back
+        const hydrated = { ...data, slug: slugKey };
+        sanitizeArticleProducts(hydrated);
+        sanitizeArticleAuthor(hydrated);
+        sanitizeArticleReadingTime(hydrated);
+        bySlug.set(slugKey, hydrated);
+        changed = true;
+      }
+
+      if (changed) {
+        ARTICLES_STORE = getSortedUniqueArticles(Array.from(bySlug.values()));
+        scheduleVaultSaveToDisk();
+        console.log(`[Firestore Live Sync] Synchronized ${snapshot.docChanges().length} article change(s). Total unique articles: ${ARTICLES_STORE.length}`);
+      }
+      realtimeSyncActive = true;
+    },
+    (error) => {
+      realtimeSyncActive = false;
+      logFirestoreError(error, OperationType.LIST, 'articles');
+    }
+  );
+
+  const redirectsQuery = query(collection(firestoreDb, 'redirects'), limit(500));
+  unsubscribeRedirectsListener = onSnapshot(
+    redirectsQuery,
+    (snapshot) => {
+      let changed = false;
+      for (const change of snapshot.docChanges()) {
+        const rule = change.doc.data() as RedirectRule;
+        const sourceSlug = rule?.sourceSlug || change.doc.id;
+        if (!sourceSlug) continue;
+
+        if (change.type === 'removed') {
+          if (REDIRECTS_STORE[sourceSlug]) {
+            delete REDIRECTS_STORE[sourceSlug];
+            changed = true;
+          }
+        } else if (rule?.targetSlug) {
+          REDIRECTS_STORE[sourceSlug] = { ...rule, sourceSlug };
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        pruneRetiredArticlesFromMemory();
+        scheduleRedirectsSaveToDisk();
+        console.log(`[Firestore Live Sync] Synchronized redirects (${Object.keys(REDIRECTS_STORE).length} active rules).`);
+      }
+    },
+    (error) => {
+      logFirestoreError(error, OperationType.LIST, 'redirects');
+    }
+  );
+
+  console.log('[Firestore Live Sync] Real-time onSnapshot listeners attached to articles & redirects.');
+}
+
+function cleanupFirestoreListeners(): void {
+  if (unsubscribeArticlesListener) {
+    unsubscribeArticlesListener();
+    unsubscribeArticlesListener = null;
+  }
+  if (unsubscribeRedirectsListener) {
+    unsubscribeRedirectsListener();
+    unsubscribeRedirectsListener = null;
+  }
+  realtimeSyncActive = false;
+}
+
+process.once('SIGINT', cleanupFirestoreListeners);
+process.once('SIGTERM', cleanupFirestoreListeners);
+
 async function loadArticlesFromFirestore() {
   if (!firestoreDb) return;
   try {
+    await testFirestoreConnection();
     pruneRetiredArticlesFromMemory();
-    const snapshot = await getDocs(collection(firestoreDb, 'articles'));
+
+    const snapshot = await getDocs(query(collection(firestoreDb, 'articles'), limit(500)));
+    const remoteSlugs = new Set<string>();
+
     if (!snapshot.empty) {
-      console.log(`[Firestore] Checking ${snapshot.size} articles in Firestore cloud storage.`);
+      console.log(`[Firestore] Reconciling ${snapshot.size} cloud articles (Firestore is source of truth).`);
       for (const docSnap of snapshot.docs) {
         const data = docSnap.data();
         const slugKey = data?.slug || docSnap.id;
-        if (slugKey) {
-          // Purge retired/redirected duplicate slugs from Firestore so they never resurrect
-          if (REDIRECTS_STORE[slugKey] || REDIRECTS_STORE[docSnap.id]) {
-            const rule = REDIRECTS_STORE[slugKey] || REDIRECTS_STORE[docSnap.id];
-            console.log(`[Firestore] Purging consolidated slug: ${slugKey} -> ${rule.targetSlug}`);
-            try {
-              await deleteDoc(doc(firestoreDb, 'articles', docSnap.id));
-              if (data?.slug && data.slug !== docSnap.id) {
-                await deleteDoc(doc(firestoreDb, 'articles', data.slug));
-              }
-            } catch (delErr: any) {
-              console.warn(`[Firestore] Could not delete ${slugKey}:`, delErr.message);
-            }
-            continue;
-          }
+        if (!slugKey) continue;
 
-          sanitizeArticleProducts(data);
-          sanitizeArticleAuthor(data);
-          sanitizeArticleReadingTime(data);
-          const idx = ARTICLES_STORE.findIndex(a => a.slug === data.slug);
-          if (idx >= 0) {
-            const localArt = ARTICLES_STORE[idx];
-            const localUpdated = String(localArt.updatedAt || localArt.publishedAt || '');
-            const remoteUpdated = String(data.updatedAt || data.publishedAt || '');
-            if (localUpdated >= remoteUpdated) {
-              continue;
+        // Purge retired/redirected duplicate slugs from Firestore so they never resurrect
+        if (REDIRECTS_STORE[slugKey] || REDIRECTS_STORE[docSnap.id]) {
+          const rule = REDIRECTS_STORE[slugKey] || REDIRECTS_STORE[docSnap.id];
+          console.log(`[Firestore] Purging consolidated slug: ${slugKey} -> ${rule.targetSlug}`);
+          try {
+            await deleteDoc(doc(firestoreDb, 'articles', docSnap.id));
+            if (data?.slug && data.slug !== docSnap.id) {
+              await deleteDoc(doc(firestoreDb, 'articles', data.slug));
             }
-            ARTICLES_STORE[idx] = { ...localArt, ...data };
-          } else {
-            ARTICLES_STORE.push(data as any);
+          } catch (delErr: any) {
+            logFirestoreError(delErr, OperationType.DELETE, `articles/${slugKey}`);
           }
-          const savedArt = ARTICLES_STORE[idx >= 0 ? idx : ARTICLES_STORE.length - 1];
-          sanitizeArticleProducts(savedArt);
-          sanitizeArticleAuthor(savedArt);
-          sanitizeArticleReadingTime(savedArt);
+          continue;
+        }
+
+        remoteSlugs.add(slugKey);
+        const cloudArt = { ...data, slug: slugKey };
+        sanitizeArticleProducts(cloudArt);
+        sanitizeArticleAuthor(cloudArt);
+        sanitizeArticleReadingTime(cloudArt);
+
+        // Firestore always wins over local disk so code updates from AI Studio never overwrite live articles
+        const idx = ARTICLES_STORE.findIndex(a => a.slug === slugKey);
+        if (idx >= 0) {
+          ARTICLES_STORE[idx] = cloudArt as any;
+        } else {
+          ARTICLES_STORE.push(cloudArt as any);
         }
       }
+
       pruneRetiredArticlesFromMemory();
+
+      // Only seed baseline articles that do not yet exist in Firestore (zero unnecessary overwrites on boot)
+      let seededMissing = 0;
       for (const art of ARTICLES_STORE) {
-        sanitizeArticleReadingTime(art);
-        await syncArticleToFirestore(art);
+        if (art?.slug && !remoteSlugs.has(art.slug) && !REDIRECTS_STORE[art.slug]) {
+          sanitizeArticleReadingTime(art);
+          await syncArticleToFirestore(art);
+          seededMissing++;
+        }
       }
+      if (seededMissing > 0) {
+        console.log(`[Firestore] Seeded ${seededMissing} missing baseline article(s) to cloud.`);
+      }
+
       saveVaultToDisk();
       await autoDeduplicateAllArticles();
     } else {
@@ -1547,8 +1757,11 @@ async function loadArticlesFromFirestore() {
       }
       await autoDeduplicateAllArticles();
     }
+
+    // Attach live real-time listeners once initial reconciliation completes
+    startFirestoreRealtimeListeners();
   } catch (err: any) {
-    console.warn("[Firestore] Error reading articles:", err.message);
+    logFirestoreError(err, OperationType.LIST, 'articles');
   }
 }
 
@@ -3175,16 +3388,14 @@ app.post('/api/admin/articles/import', (req, res) => {
 
   articles.forEach((art: any) => {
     if (!art.slug || !art.title) return;
-    sanitizeArticleProducts(art);
-    sanitizeArticleAuthor(art);
-    sanitizeArticleReadingTime(art);
-    const existingIndex = ARTICLES_STORE.findIndex(a => a.slug === art.slug);
-    if (existingIndex >= 0) {
-      ARTICLES_STORE[existingIndex] = { ...ARTICLES_STORE[existingIndex], ...art };
-      sanitizeArticleReadingTime(ARTICLES_STORE[existingIndex]);
+    const existed = ARTICLES_STORE.some(a => a.slug === art.slug);
+    const merged = existed
+      ? { ...ARTICLES_STORE.find(a => a.slug === art.slug), ...art }
+      : art;
+    upsertArticleInStore(merged);
+    if (existed) {
       updatedCount++;
     } else {
-      ARTICLES_STORE.unshift(art);
       importedCount++;
     }
   });
@@ -4148,12 +4359,9 @@ As long as the hardware stays below your perimeter fence line, complies with sta
 Portable, plug-and-play components and closed-loop setups do not require building permits. If you are permanently wiring a transfer switch into your main electrical breaker panel, hire a licensed electrician to pull a standard trade permit.`
     };
 
-    sanitizeArticleAuthor(fallbackArticle);
-    sanitizeArticleProducts(fallbackArticle);
-    sanitizeArticleReadingTime(fallbackArticle);
-
-    ARTICLES_STORE.unshift(fallbackArticle);
+    upsertArticleInStore(fallbackArticle);
     saveVaultToDisk();
+    await syncArticleToFirestore(fallbackArticle);
     recordArticlePublished(fallbackArticle.id);
     AUTOMATION_LOGS.unshift({
       id: `log-${Date.now()}`,
@@ -4282,13 +4490,9 @@ Return a VALID JSON object (and nothing else, no markdown fences outside the JSO
       contentMarkdown: parsed.contentMarkdown || `## Introduction to ${keyword}\n\nField testing results and practical deployment tips for off-grid suburban outposts.`
     };
 
-    sanitizeArticleAuthor(newArticle);
-    sanitizeArticleProducts(newArticle);
-    sanitizeArticleReadingTime(newArticle);
-
-    ARTICLES_STORE.unshift(newArticle);
+    upsertArticleInStore(newArticle);
     saveVaultToDisk();
-    syncArticleToFirestore(newArticle);
+    await syncArticleToFirestore(newArticle);
     recordArticlePublished(newArticle.id);
     AUTOMATION_LOGS.unshift({
       id: `log-${Date.now()}`,
