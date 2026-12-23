@@ -361,7 +361,17 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         if (data.articles && data.articles.length > 0) {
-          setArticles((prev) => [...data.articles, ...prev]);
+          setArticles((prev) => {
+            const seen = new Set<string>();
+            const merged: Article[] = [];
+            for (const item of [...data.articles, ...prev]) {
+              if (item && item.slug && !seen.has(item.slug)) {
+                seen.add(item.slug);
+                merged.push(item);
+              }
+            }
+            return merged;
+          });
         }
         await loadAdminData();
       }
@@ -385,7 +395,7 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         if (data.article) {
-          setArticles((prev) => [data.article, ...prev]);
+          setArticles((prev) => [data.article, ...prev.filter((a) => a.slug !== data.article.slug)]);
         }
         await loadAdminData();
       }

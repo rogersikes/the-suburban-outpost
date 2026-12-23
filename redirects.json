@@ -425,5 +425,40 @@
     "code": 301,
     "reason": "Consolidated into comprehensive master field guide: Safe Solar Panel Snow Removal on Steep Suburban Roofs: Non-Scratch Tools, Microcracks & Shed Physics",
     "createdAt": "2026-11-14T18:50:36.960Z"
+  },
+  "soundproofing-portable-generator": {
+    "sourceSlug": "soundproofing-portable-generator",
+    "targetSlug": "soundproofing-portable-generator-neighborhood-noise-rating-under-35db",
+    "code": 301,
+    "reason": "Removed duplicate batch article and consolidated into canonical guide: Soundproofing a Portable Generator Under 35 dBA: Baffle Box Engineering & Airflow Math",
+    "createdAt": "2026-12-23T05:30:00.000Z"
+  },
+  "soundproofing-portable-generator-hoa-compliance-guide": {
+    "sourceSlug": "soundproofing-portable-generator-hoa-compliance-guide",
+    "targetSlug": "soundproofing-portable-generator-neighborhood-noise-rating-under-35db",
+    "code": 301,
+    "reason": "Removed duplicate batch article and consolidated into canonical guide: Soundproofing a Portable Generator Under 35 dBA: Baffle Box Engineering & Airflow Math",
+    "createdAt": "2026-12-23T05:30:00.000Z"
+  },
+  "soundproofing-portable-generator-quiet-residential-setup": {
+    "sourceSlug": "soundproofing-portable-generator-quiet-residential-setup",
+    "targetSlug": "soundproofing-portable-generator-neighborhood-noise-rating-under-35db",
+    "code": 301,
+    "reason": "Removed duplicate batch article and consolidated into canonical guide: Soundproofing a Portable Generator Under 35 dBA: Baffle Box Engineering & Airflow Math",
+    "createdAt": "2026-12-23T05:30:00.000Z"
+  },
+  "soundproofing-portable-generator-sizing-wiring-guide": {
+    "sourceSlug": "soundproofing-portable-generator-sizing-wiring-guide",
+    "targetSlug": "soundproofing-portable-generator-neighborhood-noise-rating-under-35db",
+    "code": 301,
+    "reason": "Removed duplicate batch article and consolidated into canonical guide: Soundproofing a Portable Generator Under 35 dBA: Baffle Box Engineering & Airflow Math",
+    "createdAt": "2026-12-23T05:30:00.000Z"
+  },
+  "soundproofing-portable-generator-winter-freeze-protection": {
+    "sourceSlug": "soundproofing-portable-generator-winter-freeze-protection",
+    "targetSlug": "soundproofing-portable-generator-neighborhood-noise-rating-under-35db",
+    "code": 301,
+    "reason": "Removed duplicate batch article and consolidated into canonical guide: Soundproofing a Portable Generator Under 35 dBA: Baffle Box Engineering & Airflow Math",
+    "createdAt": "2026-12-23T05:30:00.000Z"
   }
 }

@@ -423,24 +423,30 @@ const IMAGE_COLLECTIONS: Record<string, string[]> = {
   ]
 };
 
-function getThematicImage(category: string, indexSeed: number = 0, keyword: string = "", title: string = ""): string {
+function getThematicImage(
+  category: string,
+  indexSeed: number = 0,
+  keyword: string = "",
+  title: string = "",
+  avoidExisting: boolean = false
+): string {
   const text = `${title} ${keyword} ${category}`.toLowerCase();
   let pool = IMAGE_COLLECTIONS.urban_fringe;
   if (/generator|soundproof|quiet generator|dBA|acoustic/i.test(text)) {
     pool = IMAGE_COLLECTIONS.generator;
-  } else if (/stove|wood|pellet|fireplace|flue|hearth|chimney|burn/i.test(text)) {
+  } else if (/stove|wood|pellet|fireplace|flue|hearth|chimney|burn|creosote|firewood/i.test(text)) {
     pool = IMAGE_COLLECTIONS.stoves;
-  } else if (/well pump|well casing|pressure tank|water demand|shurflo|submersible/i.test(text)) {
+  } else if (/well pump|well casing|pressure tank|water demand|shurflo|submersible|hand pump/i.test(text)) {
     pool = IMAGE_COLLECTIONS.pumps;
-  } else if (/rainwater|cistern|downspout|rain barrel|first flush|catchment|gutter/i.test(text)) {
+  } else if (/rainwater|cistern|downspout|rain barrel|first flush|catchment|gutter|uv|carbon|greywater|water/i.test(text)) {
     pool = IMAGE_COLLECTIONS.rainwater;
-  } else if (/root cellar|crawl space|canning|food storage|pantry|harvest/i.test(text)) {
+  } else if (/root cellar|crawl space|canning|food storage|pantry|harvest|greenhouse|dehydrat|garden/i.test(text)) {
     pool = IMAGE_COLLECTIONS.root_cellar;
-  } else if (/toilet|sanitation|compost|waterless|septic/i.test(text)) {
+  } else if (/toilet|sanitation|compost|waterless|septic|biochar|bucket|reed bed/i.test(text)) {
     pool = IMAGE_COLLECTIONS.sanitation;
-  } else if (/transfer switch|nec 702|subpanel|disconnect|wiring|breaker/i.test(text)) {
+  } else if (/transfer switch|nec 702|subpanel|disconnect|wiring|breaker|interlock|grounding|soft starter/i.test(text)) {
     pool = IMAGE_COLLECTIONS.electrical;
-  } else if (/solar|battery|lifepo4|inverter|mppt|photovoltaic/i.test(text)) {
+  } else if (/solar|battery|lifepo4|inverter|mppt|photovoltaic|freezer|induction|pergola/i.test(text)) {
     pool = IMAGE_COLLECTIONS.solar;
   }
 
@@ -454,6 +460,29 @@ function getThematicImage(category: string, indexSeed: number = 0, keyword: stri
     }
     hash = Math.abs(hash);
   }
+
+  if (avoidExisting) {
+    const usedBases = new Set(
+      ARTICLES_STORE.map(a => String(a.featuredImage || '').split('?')[0]).filter(Boolean)
+    );
+    const startIdx = hash % pool.length;
+    for (let offset = 0; offset < pool.length; offset++) {
+      const candidate = pool[(startIdx + offset) % pool.length];
+      if (!usedBases.has(candidate)) {
+        return `${candidate}?auto=format&fit=crop&w=1200&q=80`;
+      }
+    }
+    // If primary thematic pool is fully used, try other pools to preserve visual uniqueness
+    const allCandidates = Object.values(IMAGE_COLLECTIONS).flat();
+    const allStart = hash % allCandidates.length;
+    for (let offset = 0; offset < allCandidates.length; offset++) {
+      const candidate = allCandidates[(allStart + offset) % allCandidates.length];
+      if (!usedBases.has(candidate)) {
+        return `${candidate}?auto=format&fit=crop&w=1200&q=80`;
+      }
+    }
+  }
+
   const base = pool[hash % pool.length];
   return `${base}?auto=format&fit=crop&w=1200&q=80`;
 }
@@ -1407,22 +1436,39 @@ async function loadRedirectsFromFirestore() {
   }
 }
 
+function pruneRetiredArticlesFromMemory(): number {
+  const before = ARTICLES_STORE.length;
+  ARTICLES_STORE = ARTICLES_STORE.filter(a => !a?.slug || !REDIRECTS_STORE[a.slug]);
+  const removed = before - ARTICLES_STORE.length;
+  if (removed > 0) {
+    console.log(`[Vault] Pruned ${removed} retired/redirected duplicate articles from local store.`);
+    saveVaultToDisk();
+  }
+  return removed;
+}
+
 async function loadArticlesFromFirestore() {
   if (!firestoreDb) return;
   try {
+    pruneRetiredArticlesFromMemory();
     const snapshot = await getDocs(collection(firestoreDb, 'articles'));
     if (!snapshot.empty) {
       console.log(`[Firestore] Checking ${snapshot.size} articles in Firestore cloud storage.`);
       for (const docSnap of snapshot.docs) {
         const data = docSnap.data();
-        if (data && data.slug) {
+        const slugKey = data?.slug || docSnap.id;
+        if (slugKey) {
           // Purge retired/redirected duplicate slugs from Firestore so they never resurrect
-          if (REDIRECTS_STORE[data.slug]) {
-            console.log(`[Firestore] Purging consolidated slug: ${data.slug} -> ${REDIRECTS_STORE[data.slug].targetSlug}`);
+          if (REDIRECTS_STORE[slugKey] || REDIRECTS_STORE[docSnap.id]) {
+            const rule = REDIRECTS_STORE[slugKey] || REDIRECTS_STORE[docSnap.id];
+            console.log(`[Firestore] Purging consolidated slug: ${slugKey} -> ${rule.targetSlug}`);
             try {
-              await deleteDoc(doc(firestoreDb, 'articles', data.slug));
+              await deleteDoc(doc(firestoreDb, 'articles', docSnap.id));
+              if (data?.slug && data.slug !== docSnap.id) {
+                await deleteDoc(doc(firestoreDb, 'articles', data.slug));
+              }
             } catch (delErr: any) {
-              console.warn(`[Firestore] Could not delete ${data.slug}:`, delErr.message);
+              console.warn(`[Firestore] Could not delete ${slugKey}:`, delErr.message);
             }
             continue;
           }
@@ -1448,6 +1494,7 @@ async function loadArticlesFromFirestore() {
           sanitizeArticleReadingTime(savedArt);
         }
       }
+      pruneRetiredArticlesFromMemory();
       for (const art of ARTICLES_STORE) {
         sanitizeArticleReadingTime(art);
         await syncArticleToFirestore(art);
@@ -1455,6 +1502,7 @@ async function loadArticlesFromFirestore() {
       saveVaultToDisk();
       await autoDeduplicateAllArticles();
     } else {
+      pruneRetiredArticlesFromMemory();
       console.log(`[Firestore] Fresh database: Seeding ${ARTICLES_STORE.length} initial articles...`);
       for (const art of ARTICLES_STORE) {
         sanitizeArticleProducts(art);
@@ -1469,8 +1517,9 @@ async function loadArticlesFromFirestore() {
   }
 }
 
-// Load redirects BEFORE Firestore article sync so retired slugs are purged cleanly
+// Load redirects BEFORE Firestore article sync so retired slugs are purged cleanly from memory, disk, and cloud
 loadRedirectsFromDisk();
+pruneRetiredArticlesFromMemory();
 loadArticlesFromFirestore();
 loadRedirectsFromFirestore();
 
@@ -1847,26 +1896,584 @@ function ensureUniqueSlug(raw: string): string {
   return `${base}-${suffix}`;
 }
 
-// Helper to publish a complete technical guide from a keyword record
-function publishArticleForKeyword(item: any) {
-  const baseSlug = buildConciseSlug(item.keyword);
-  
-  // Check if article already exists for this slug or keyword
-  const existing = ARTICLES_STORE.find(a => a.slug === baseSlug || a.primaryKeyword.toLowerCase() === item.keyword.toLowerCase());
-  if (existing) return existing;
+// Shared Gemini Interactions API helper (uses standard fast text model 'gemini-helium')
+async function callGeminiJson<T = any>(prompt: string): Promise<T | null> {
+  if (!ai) return null;
+  const interaction = await ai.interactions.create({
+    model: 'gemini-helium',
+    input: prompt,
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json'
+    },
+    store: false
+  });
+  const rawText = (interaction.output_text || '').trim();
+  if (!rawText) return null;
+  const cleaned = rawText
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/```\s*$/i, '')
+    .trim();
+  return JSON.parse(cleaned) as T;
+}
+
+// Semantic topic deduplication helpers (prevents modifier-variation duplicates across batches & queue)
+const TOPIC_STOP_WORDS = new Set([
+  'a', 'an', 'the', 'for', 'of', 'in', 'on', 'to', 'with', 'and', 'or', 'by', 'at', 'from', 'into',
+  'your', 'my', 'our', 'how', 'can', 'you', 'best', 'top', 'guide', 'complete', 'ultimate', 'field',
+  'suburban', 'home', 'homes', 'house', 'residential', 'tract', 'neighborhood', 'lot', 'lots',
+  'backyard', 'yard', 'small', 'quiet', 'silent', 'hoa', 'compliance', 'setup', 'sizing', 'wiring',
+  'winter', 'freeze', 'protection', 'defense', 'protocols', 'diy', 'step', 'installation', 'install',
+  'system', 'systems', 'off', 'grid', 'under', '35db', '35dba', 'code', 'codes', 'rating', 'noise',
+  'using', 'without', 'near', 'vs', 'versus', 'safe', 'legal', 'rules', 'calculation', 'calculations'
+]);
+
+function normalizeTopicWord(word: string): string {
+  if (word.length > 4 && word.endsWith('s') && !word.endsWith('ss') && !word.endsWith('us') && !word.endsWith('is')) {
+    return word.slice(0, -1);
+  }
+  return word;
+}
+
+function extractTopicTokens(text: string): Set<string> {
+  const words = String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(normalizeTopicWord)
+    .filter(w => w.length >= 2 && !TOPIC_STOP_WORDS.has(w));
+  return new Set(words);
+}
+
+function isTopicOverlap(a: string, b: string): boolean {
+  const normA = String(a || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const normB = String(b || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!normA || !normB) return false;
+  if (normA === normB) return true;
+
+  const setA = extractTopicTokens(normA);
+  const setB = extractTopicTokens(normB);
+  if (setA.size === 0 || setB.size === 0) return normA === normB;
+
+  let shared = 0;
+  for (const token of setA) {
+    if (setB.has(token)) shared++;
+  }
+  const minSize = Math.min(setA.size, setB.size);
+  if (shared >= 2 && shared / minSize >= 0.6) return true;
+  if (minSize === 1 && shared === 1 && setA.size === setB.size) return true;
+  return false;
+}
+
+function isKeywordAlreadyCovered(keyword: string): boolean {
+  const kwLower = String(keyword || '').trim().toLowerCase();
+  if (!kwLower) return true;
+  const candidateSlug = buildConciseSlug(keyword);
+  if (Object.prototype.hasOwnProperty.call(REDIRECTS_STORE, candidateSlug)) {
+    return true;
+  }
+  return ARTICLES_STORE.some(a => {
+    if (a.slug === candidateSlug) return true;
+    if ((a.primaryKeyword || '').trim().toLowerCase() === kwLower) return true;
+    if (isTopicOverlap(keyword, a.primaryKeyword || '')) return true;
+    if (isTopicOverlap(keyword, (a.slug || '').replace(/-/g, ' '))) return true;
+    if (isTopicOverlap(keyword, a.title || '')) return true;
+    return false;
+  });
+}
+
+function selectDistinctUnwrittenKeywords(
+  count: number,
+  pool: DataForSeoKeywordRecord[] = DATAFORSEO_DATABASE
+): DataForSeoKeywordRecord[] {
+  const distinctCandidates: DataForSeoKeywordRecord[] = [];
+  const seenSlugs = new Set<string>();
+
+  for (const cand of pool) {
+    if (!cand || !cand.keyword) continue;
+    if (isKeywordAlreadyCovered(cand.keyword)) continue;
+    const candSlug = buildConciseSlug(cand.keyword);
+    if (seenSlugs.has(candSlug)) continue;
+    if (distinctCandidates.some(kept => isTopicOverlap(cand.keyword, kept.keyword))) continue;
+    seenSlugs.add(candSlug);
+    distinctCandidates.push(cand);
+  }
+
+  // Round-robin across categories so every multi-article batch spans diverse site hubs
+  const byCategory = new Map<string, DataForSeoKeywordRecord[]>();
+  for (const cand of distinctCandidates) {
+    const cat = cand.category || 'Urban & Fringe';
+    const bucket = byCategory.get(cat) || [];
+    bucket.push(cand);
+    byCategory.set(cat, bucket);
+  }
+
+  const selected: DataForSeoKeywordRecord[] = [];
+  const categories = Array.from(byCategory.keys());
+  let round = 0;
+  while (selected.length < count && categories.length > 0) {
+    let addedInRound = false;
+    for (const cat of categories) {
+      const bucket = byCategory.get(cat)!;
+      if (round < bucket.length) {
+        selected.push(bucket[round]);
+        addedInRound = true;
+        if (selected.length >= count) break;
+      }
+    }
+    if (!addedInRound) break;
+    round++;
+  }
+
+  return selected;
+}
+
+function getCategoryDefaultGear(category: string, tag: string) {
+  switch (category) {
+    case 'Water Systems':
+      return [
+        {
+          asin: 'B09BC836BC',
+          name: 'Waterdrop King Tank 2.25 Gal Stainless Steel Gravity Purifier',
+          badge: 'Top Water Pick',
+          rating: 4.8,
+          specs: ['2.25-gallon stainless gravity chambers', 'Zero-electricity carbon block filtration', 'Countertop residential footprint'],
+          pros: ['Operates with zero grid power or water pressure', 'Stainless chambers resist sunlight and algae'],
+          cons: ['Requires periodic filter priming and rinsing'],
+          amazonLink: `https://www.amazon.com/dp/B09BC836BC?tag=${tag}`
+        },
+        {
+          asin: 'B002XM5G70',
+          name: 'SHURflo 4008 12V 3.0 GPM Pump',
+          badge: 'Field Tested',
+          rating: 4.8,
+          specs: ['3.0 GPM @ 55 PSI demand switch', '12V DC battery compatible', 'Thermal overload protection'],
+          pros: ['Self-priming up to 6 feet', 'Quiet rubber-isolated mounting feet'],
+          cons: ['Needs an inline 50-mesh strainer upstream'],
+          amazonLink: `https://www.amazon.com/dp/B002XM5G70?tag=${tag}`
+        }
+      ];
+    case 'Heating & Stoves':
+      return [
+        {
+          asin: 'B088LJQWTC',
+          name: 'Ashley Hearth AW1120E-P EPA Certified Pedestal Wood Burning Stove',
+          badge: 'EPA Clean-Burn Pick',
+          rating: 4.7,
+          specs: ['EPA 2020+ certified low particulate output', '68,000 BTU heating capacity', 'Heavy-gauge steel firebox with pedestal ash pan'],
+          pros: ['Minimal visible chimney smoke in suburban zones', 'High thermal efficiency from seasoned hardwood'],
+          cons: ['Requires Class A double-wall flue clearances'],
+          amazonLink: `https://www.amazon.com/dp/B088LJQWTC?tag=${tag}`
+        },
+        {
+          asin: 'B002YGKGSO',
+          name: 'Rutland Grapho-Glas Wood Stove Gasket Kit with E-Z Spread Cement',
+          badge: 'Essential Maintenance',
+          rating: 4.7,
+          specs: ['High-temperature braided fiberglass rope', '1000°F rated stove cement included', 'Restores airtight firebox door seal'],
+          pros: ['Prevents runaway draft and over-firing', 'Quick 20-minute annual tune-up'],
+          cons: ['Needs 12-hour cure time before firing'],
+          amazonLink: `https://www.amazon.com/dp/B002YGKGSO?tag=${tag}`
+        }
+      ];
+    case 'Sanitation':
+      return [
+        {
+          asin: 'B009Z7EKIC',
+          name: "Nature's Head Self-Contained Composting Toilet with Close Quarters Spider Handle",
+          badge: 'Top Sanitation Pick',
+          rating: 4.4,
+          specs: ['Urine-diverting odorless separation', '12V low-draw continuous vent fan', 'Compact residential bathroom footprint'],
+          pros: ['Zero municipal sewer or septic hookup needed', 'Eliminates ammonia odor through dry separation'],
+          cons: ['Requires dedicated 1.5-inch exterior vent duct'],
+          amazonLink: `https://www.amazon.com/dp/B009Z7EKIC?tag=${tag}`
+        },
+        {
+          asin: 'B009OWRMZ6',
+          name: 'AC Infinity AXIAL 1238 Muffin Cooling Fan 110 CFM 120V',
+          badge: 'Quiet Venting',
+          rating: 4.7,
+          specs: ['Dual ball bearings rated for 67,000 hours', 'UL-recognized continuous-duty motor', 'Steady negative-pressure airflow'],
+          pros: ['Maintains continuous odor-free airflow', 'Can be damped with speed controller for quiet operation'],
+          cons: ['Needs weatherproof exterior louver cap'],
+          amazonLink: `https://www.amazon.com/dp/B009OWRMZ6?tag=${tag}`
+        }
+      ];
+    case 'Legal & Codes':
+      return [
+        {
+          asin: 'B000BQN4T2',
+          name: 'Reliance Controls 31410CRK Pro/Tran 10-Circuit 30A Transfer Switch Kit',
+          badge: 'NEC 702 Standard',
+          rating: 4.8,
+          specs: ['UL 1008 listed manual transfer switch', '10 dedicated 120V/240V critical circuits', 'Built-in dual wattmeters'],
+          pros: ['Passes municipal electrical inspection cleanly', 'Prevents utility backfeeding by mechanical isolation'],
+          cons: ['Requires licensed electrician installation in most cities'],
+          amazonLink: `https://www.amazon.com/dp/B000BQN4T2?tag=${tag}`
+        },
+        {
+          asin: 'B000BQT47S',
+          name: 'Reliance Controls PB30 Outdoor NEMA 3R 30A Power Inlet Box',
+          badge: 'Code-Compliant Inlet',
+          rating: 4.8,
+          specs: ['NEMA 3R raintight steel enclosure', 'L14-30 flanged 30A 125/250V inlet', 'Knockouts for rigid or PVC conduit'],
+          pros: ['Eliminates running cords through cracked windows', 'Weatherproof spring-loaded cover'],
+          cons: ['Must be mounted at least 18 inches above grade'],
+          amazonLink: `https://www.amazon.com/dp/B000BQT47S?tag=${tag}`
+        }
+      ];
+    case 'Urban & Fringe':
+      return [
+        {
+          asin: 'B01H1R0K68',
+          name: 'ThermoPro TP50 Digital Hygrometer & Room Thermometer',
+          badge: 'Field Monitor',
+          rating: 4.7,
+          specs: ['±1°F temperature and ±2% RH accuracy', '24-hour high/low memory tracking', 'Magnetic and tabletop stand mount'],
+          pros: ['Tracks microclimate swings in garages and cold frames', 'Runs over a year on one AAA battery'],
+          cons: ['Indoor/covered use only'],
+          amazonLink: `https://www.amazon.com/dp/B01H1R0K68?tag=${tag}`
+        },
+        {
+          asin: 'B003LCSW9K',
+          name: 'Good Ideas Rain Wizard 50-Gal Rain Barrel (Faux Oak with Brass Spigot)',
+          badge: 'HOA Stealth Pick',
+          rating: 4.7,
+          specs: ['50-gallon UV-stabilized resin body', 'Flat-back profile hugs suburban siding', 'Brass spigot + fine mesh debris screen'],
+          pros: ['Blends into residential landscaping', 'Linkable to expand reserve capacity'],
+          cons: ['Needs cinder-block stand for gravity hose pressure'],
+          amazonLink: `https://www.amazon.com/dp/B003LCSW9K?tag=${tag}`
+        }
+      ];
+    default:
+      return [
+        {
+          asin: 'B09MVJP7MV',
+          name: 'EcoFlow DELTA Pro 3600Wh LFP Station',
+          badge: "Editor's Choice",
+          rating: 4.8,
+          specs: ['3600W AC Pure Sine Output (7200W Surge)', 'LiFePO4 3,500+ cycle chemistry', 'Whisper-quiet indoor operation'],
+          pros: ['Zero exhaust fumes or neighborhood noise complaints', 'Connects directly to 30A transfer switches'],
+          cons: ['99 lb unit benefits from permanent utility-room placement'],
+          amazonLink: `https://www.amazon.com/dp/B09MVJP7MV?tag=${tag}`
+        },
+        {
+          asin: 'B0DP4LTRMG',
+          name: 'ECO-WORTHY 48V 100Ah Server Rack LiFePO4 Battery (5.12kWh 3U Rackmount)',
+          badge: 'Scalable Storage',
+          rating: 4.7,
+          specs: ['5.12 kWh usable 48V LiFePO4 capacity', '100A BMS with low-temp charge cutoff', '3U steel rack chassis'],
+          pros: ['Compact vertical footprint for attached garages', 'Parallel expansion up to 15 units'],
+          cons: ['Requires separate 48V hybrid inverter and Class T fuse'],
+          amazonLink: `https://www.amazon.com/dp/B0DP4LTRMG?tag=${tag}`
+        }
+      ];
+  }
+}
+
+function buildCategoryFallbackMarkdown(
+  keyword: string,
+  title: string,
+  category: string,
+  products: any[],
+  tag: string
+): string {
+  const primaryProd = products[0];
+  const secondaryProd = products[1];
+  const prodLine1 = primaryProd
+    ? `* **Primary Hardware (${primaryProd.name}):** [Check Current Price on Amazon](https://www.amazon.com/dp/${primaryProd.asin}?tag=${tag})`
+    : `* **Primary Hardware:** UL- or NSF-listed residential component sized to your load sheet`;
+  const prodLine2 = secondaryProd
+    ? `* **Supporting Hardware (${secondaryProd.name}):** [Check Current Price on Amazon](https://www.amazon.com/dp/${secondaryProd.asin}?tag=${tag})`
+    : `* **Safety & Monitoring Hardware:** Digital meter, shutoff valve/breaker, and weatherproof fittings`;
+
+  const categoryDetails: Record<string, {
+    metricTitle: string;
+    metricBody: string;
+    codeNote: string;
+    step2: string;
+    step3: string;
+    mistakes: string[];
+  }> = {
+    'Water Systems': {
+      metricTitle: 'Calculating Daily Reserve Volume & Static Head Pressure',
+      metricBody: `Plan for a baseline of 1.5 gallons per person per day for drinking and cooking, plus 4–6 gallons for basic hygiene. For gravity feeds, every 2.31 feet of elevation above the tap produces 1 PSI of static pressure—so raising a storage vessel just 5 feet yields usable faucet flow without running a pump.`,
+      codeNote: `Install an ASSE-listed backflow preventer or physical air gap whenever auxiliary water piping sits near municipal supply lines. Cross-connecting non-potable water to city plumbing violates International Plumbing Code (IPC) Section 608.`,
+      step2: `Mount pre-filtration screens (20-mesh stainless or finer) ahead of every storage inlet, add a quarter-turn brass drain valve at the lowest point for seasonal flushing, and use opaque food-grade HDPE or stainless containers to block UV algae growth.`,
+      step3: `Position tanks along a shaded side yard or behind a 6-foot privacy fence on compacted gravel pads rated for 8.34 lbs per gallon of water weight. Wrap exposed risers with closed-cell foam sleeves and drain lines ahead of hard freezes.`,
+      mistakes: [
+        '**Underestimating Wet Weight:** A 100-gallon vessel weighs over 830 pounds full—never rest it on hollow concrete blocks without a level pad.',
+        '**Skipping First-Stage Sediment Screening:** Roof grit and pollen foul fine carbon elements quickly unless caught upstream.',
+        '**Leaving Clear Tubing Exposed to Sunlight:** Sunlight triggers biofilm growth inside translucent hoses within days.'
+      ]
+    },
+    'Heating & Stoves': {
+      metricTitle: 'Matching BTU Output to Your Insulated Thermal Envelope',
+      metricBody: `In a standard 1,800-square-foot suburban home, emergency zone heating typically requires 25,000 to 45,000 BTU/hr to hold a single core living zone at 65°F during a 15°F cold snap. Oversizing a stove forces you to choke down airflow, which cools flue gases and accelerates creosote buildup.`,
+      codeNote: `Follow NFPA 211 clearances to combustibles strictly (typically 36 inches for unlisted appliances or the manufacturer's reduced UL clearance with ventilated heat shields) and keep a battery-powered UL 2034 carbon monoxide alarm on every floor.`,
+      step2: `Confirm fresh combustion air intake so tight modern weatherstripping does not starve the firebox or create negative-pressure backdrafting. Verify hearth pad R-value requirements and double-wall Class A chimney clearances through roof framing.`,
+      step3: `Burn only seasoned hardwood dried below 20% internal moisture content (verified with a pin moisture meter) or EPA-grade pellets so exhaust stays virtually invisible above the roofline and avoids neighbor smoke complaints.`,
+      mistakes: [
+        '**Burning Unseasoned Wet Wood:** Green wood cuts heat output nearly in half and coats flues with sticky creosote.',
+        '**Ignoring Makeup Air in Tight Homes:** Exhaust fans or clothes dryers can pull flue smoke back into living areas without dedicated intake air.',
+        '**Skipping Door Gasket Dollar-Bill Checks:** A worn rope seal leaks air into the firebox and makes burn rates impossible to control.'
+      ]
+    },
+    'Sanitation': {
+      metricTitle: 'Controlling Moisture, Carbon-to-Nitrogen Ratio & Continuous Airflow',
+      metricBody: `Odorless off-grid sanitation comes down to two physics rules: separate liquids from solids at the source, and pull a continuous low-volume negative-pressure draft (typically 5–15 CFM) outdoors so bathroom air always flows into the chamber—never back into the room.`,
+      codeNote: `Check county health department rules on greywater discharge and humanure composting before burying solids on small suburban lots; in dense jurisdictions, sealed compostable liners disposed via municipal waste provide a clean legal fallback during outages.`,
+      step2: `Route a smooth-walled 1.5-inch to 2-inch PVC vent line with minimal 90-degree elbows to an exterior gable or roof termination equipped with an insect screen and rain cap. Keep 12V vent fans wired to a dedicated fused circuit with battery backup.`,
+      step3: `Maintain a balanced carbon bulking medium (coconut coir, kiln-dried pine shavings, or peat/biochar mix) to hold aerobic moisture around 50–60%—damp like a wrung-out sponge, never soggy.`,
+      mistakes: [
+        '**Using Undersized Flexible Hose for Long Vent Runs:** Corrugated tubing creates high static resistance that stalls low-wattage 12V fans.',
+        '**Letting Liquids Mix with Solids:** Mixing urine with solid waste immediately triggers anaerobic ammonia odors.',
+        '**Forgetting Freeze Protection on Exterior Drain Lines:** Exterior diversion tubing needs a continuous downward slope with zero low belly traps.'
+      ]
+    },
+    'Legal & Codes': {
+      metricTitle: 'Mapping Municipal Authority vs. Private HOA Covenants',
+      metricBody: `Suburban property compliance operates on three separate layers: state statutes (such as solar access or rainwater enabling laws), municipal building/electrical codes (NEC, IRC, IPC), and private HOA CC&Rs. State statutory protections override conflicting HOA architectural rules, while life-safety building codes apply everywhere.`,
+      codeNote: `Before modifying a main service panel, installing an exterior power inlet, or altering domestic plumbing, pull the required homeowner permit and confirm equipment carries a current UL, ETL, or NSF listing—inspectors approve listed assemblies rapidly and reject unlisted DIY wiring.`,
+      step2: `Assemble a concise approval packet before submitting to an HOA Architectural Review Board or city inspector: include manufacturer spec sheets, UL/NEC section citations, a scaled lot setback sketch, and sound-level dBA data at the property line.`,
+      step3: `Document every completed inspection sign-off and keep a copy with your homeowners insurance policy binder so coverage stays intact after a storm or utility disruption.`,
+      mistakes: [
+        '**Installing Unlisted Hardware on Permanent House Circuits:** Inspectors will red-tag non-UL transfer switches and uncertified battery racks immediately.',
+        '**Confusing Portable Appliances with Permanent Fixtures:** Cord-and-plug portable backup units often bypass structural permits that hardwired equipment triggers.',
+        '**Submitting Emotional Appeals Instead of Code Citations:** Boards and inspectors respond to exact NEC/IRC clauses and clean engineering diagrams.'
+      ]
+    },
+    'Urban & Fringe': {
+      metricTitle: 'Designing for Microclimate Efficiency on Quarter-Acre Lots',
+      metricBody: `Every square foot of a suburban lot has distinct sun exposure, wind shelter, and thermal mass. South-facing brick or concrete garage walls store daytime solar radiation and stay 8°F–14°F warmer overnight than exposed yard corners, extending growing and storage resilience without utility draw.`,
+      codeNote: `Respect municipal utility easements, property-line setbacks (commonly 5 to 10 feet), and accessory structure height caps before anchoring frames, cold boxes, or battery cabinets outdoors.`,
+      step2: `Baseline actual temperature, humidity, and watt-hour consumption for 7 full days using logged sensors before buying permanent hardware. Measured load data prevents overspending by 30–50%.`,
+      step3: `Integrate resilience hardware into everyday aesthetics—match siding paint codes, keep installations below the 6-foot privacy fence plane, and isolate any moving fans or compressors on neoprene pads.`,
+      mistakes: [
+        '**Guessing Loads Instead of Measuring Them:** Nameplate ratings rarely reflect real 24-hour duty cycles on fridges, fans, and chargers.',
+        '**Blocking Foundation Drainage or Dryer Vents:** Never place storage racks or cold frames directly over grading swales or exterior exhaust vents.',
+        '**Skipping Seasonal Maintenance Drills:** Run a 4-hour simulated outage test every spring and autumn to catch weak seals or discharged cells.'
+      ]
+    },
+    'Solar & Power': {
+      metricTitle: 'Sizing Continuous Watts, Startup Surge & Usable Watt-Hours',
+      metricBody: `Think of voltage as water pressure, amperage as pipe diameter, and watt-hours as the size of your storage tank. Always measure both continuous run watts and 3x–5x motor startup surge (inrush) on inductive loads like compressors, freezers, and furnace blowers, then size battery capacity with a 20% winter reserve margin.`,
+      codeNote: `Never connect backup power to house circuits through a double-male "suicide cord." Always isolate utility power using a UL-listed NEC 702 manual transfer switch or breaker-panel mechanical interlock kit so line workers are never exposed to backfeed.`,
+      step2: `Keep high-amperage DC battery cables as short and symmetrical as possible, protect every positive battery terminal within 7 inches using a Class T fuse, and torque busbar lugs to manufacturer inch-pound specs.`,
+      step3: `Mount inverters and LiFePO4 racks inside a climate-moderated garage or utility room (above 35°F for safe lithium charging) with 6 inches of perimeter ventilation clearance and vibration-damping pads.`,
+      mistakes: [
+        '**Undersizing DC Cable Gauge:** Thin cable runs over 6 feet cause voltage sag that triggers premature low-voltage inverter shutdowns.',
+        '**Charging LiFePO4 Cells Below Freezing:** Charging standard lithium-iron-phosphate batteries below 32°F permanently plates lithium onto the anode unless low-temp BMS cutoff or self-heating is active.',
+        '**Ignoring Idle Inverter Tare Loss:** Large inverters draw 25W–60W continuously just staying powered on; factor 0.6–1.4 kWh/day of standby draw into multi-day outage math.'
+      ]
+    }
+  };
+
+  const detail = categoryDetails[category] || categoryDetails['Solar & Power'];
+
+  return `## Practical Payoff: What You'll Build for ${title}
+By the end of this field guide, you will have a clear, repeatable residential plan for **${keyword}** tailored specifically to suburban lot setbacks, municipal codes, and quiet neighborhood operation. Instead of piecing together rural farm advice that fails HOA review or city inspection, you will apply exact sizing math and UL/NSF-listed hardware suited for a standard single-family home.
+
+---
+
+## Required Tools & Materials Checklist
+Gather and verify every core component before beginning installation:
+
+${prodLine1}
+${prodLine2}
+* **Measurement & Verification:** Digital multimeter or temperature/humidity logger, tape measure, and code-compliant shutoff hardware
+* **Stealth & Weatherproofing:** Exterior-grade sealants, UV-rated fasteners, and neoprene vibration-isolation pads
+
+---
+
+## Step-by-Step Implementation Blueprint
+
+### Step 1: ${detail.metricTitle}
+${detail.metricBody}
+
+### Step 2: Code-Safe Installation & Isolation
+> **Safety & Code Checkpoint:** ${detail.codeNote}
+
+${detail.step2}
+
+### Step 3: Suburban Stealth, Noise Control & Seasonal Resilience
+${detail.step3}
+
+---
+
+## Troubleshooting & Common Mistakes to Avoid
+
+1. ${detail.mistakes[0]}
+2. ${detail.mistakes[1]}
+3. ${detail.mistakes[2]}
+
+---
+
+## Frequently Asked Questions
+
+### Does ${keyword} require a municipal permit in most suburbs?
+Portable, plug-and-play or standalone assemblies generally avoid structural permitting, whereas hardwired breaker-panel ties, flue penetrations, and pressurized potable plumbing connections require a standard homeowner or trade permit and inspection.
+
+### How often should I test and maintain this setup?
+Run a 15-minute load, seal, and sensor inspection every 90 days—and perform a full seasonal transition check before winter freezes and summer peak heat—to guarantee reliable performance when municipal utilities go down.`;
+}
+
+// Helper to publish a genuinely unique, AI-authored technical guide from a keyword record
+async function publishArticleForKeyword(item: any): Promise<{ article: any; created: boolean } | null> {
+  if (!item || !item.keyword) return null;
+
+  // Hard semantic + slug + redirect dedupe guard: NEVER return an existing article as newly created
+  if (isKeywordAlreadyCovered(item.keyword)) {
+    console.log(`[Auto-Writer] Skipping already-covered topic: "${item.keyword}"`);
+    return null;
+  }
 
   const slug = ensureUniqueSlug(item.keyword);
-
+  const category = item.category || "Urban & Fringe";
+  const activeTag = getActiveAmazonTag();
   const today = getLocalTodayDateString();
-  const generatedTitle = cleanAndUniquifyArticleTitle(item.keyword.replace(/\b\w/g, (c: string) => c.toUpperCase()), slug);
-  const distinctImage = item.featuredImage || getThematicImage(item.category || "Urban & Fringe", ARTICLES_STORE.length, item.keyword, generatedTitle);
+  const fallbackTitle = cleanAndUniquifyArticleTitle(
+    item.keyword.replace(/\b\w/g, (c: string) => c.toUpperCase()),
+    slug
+  );
+  const distinctImage = item.featuredImage || getThematicImage(category, ARTICLES_STORE.length, item.keyword, fallbackTitle, true);
+
+  const recommendedProducts = item.recommendedProducts && item.recommendedProducts.length > 0
+    ? item.recommendedProducts.map((p: any) => ({
+        asin: p.asin,
+        name: p.name,
+        badge: p.badge || "Top Field Pick",
+        rating: p.rating || 4.8,
+        specs: p.specs || ["Suburban residential form factor", "Field-tested reliability", "Code-aware safety design"],
+        pros: p.pros || ["Low-profile neighborhood footprint", "Built for sustained backup duty"],
+        cons: p.cons || ["Verify exact sizing against your home load sheet"],
+        amazonLink: `https://www.amazon.com/dp/${p.asin}?tag=${activeTag}`
+      }))
+    : getCategoryDefaultGear(category, activeTag);
+
+  // Pick 3 relevant existing articles for natural internal linking
+  const sameCategoryLinks = ARTICLES_STORE
+    .filter(a => a.category === category)
+    .slice(0, 2)
+    .map(a => ({ anchor: a.title, slug: a.slug }));
+  const fallbackCoreLinks = [
+    { anchor: "Can You Legally Disconnect from the Grid in the Suburbs?", slug: "can-you-legally-disconnect-from-the-grid-in-the-suburbs" },
+    { anchor: "Stealth Rainwater Harvesting: HOA-Compliant 500-Gal Hidden Cisterns", slug: "stealth-rainwater-harvesting-suburban-backyard-hoa" },
+    { anchor: "Best Quiet Solar Generators for Suburban Power Outages", slug: "best-quiet-solar-generator-for-suburban-power-outage" }
+  ];
+  const internalLinks = [...sameCategoryLinks, ...fallbackCoreLinks]
+    .filter((link, idx, arr) => arr.findIndex(x => x.slug === link.slug) === idx)
+    .slice(0, 3);
+
+  let aiParsed: any = null;
+  if (ai) {
+    try {
+      const existingCategoryTitles = ARTICLES_STORE
+        .filter(a => a.category === category)
+        .slice(0, 12)
+        .map(a => `- ${a.title}`)
+        .join('\n');
+
+      const productContext = recommendedProducts
+        .map((p: any) => `- ASIN: ${p.asin} | Name: ${p.name} | Link: https://www.amazon.com/dp/${p.asin}?tag=${activeTag}`)
+        .join('\n');
+
+      const prompt = `You are Roger Sikes, Founder & Lead Editor of "The Suburban Outpost" (thesuburbanoutpost.com), an authoritative publication for homeowners building code-compliant, neighbor-friendly off-grid resilience on suburban and urban-fringe lots.
+
+Write a 100% ORIGINAL, deeply practical technical field guide targeting ONLY this specific topic:
+- Primary Keyword: "${item.keyword}"
+- Category: "${category}"
+- Search Intent: "${item.intent || 'commercial'}"
+
+Existing articles already published in "${category}" (DO NOT repeat their angle, title, or content):
+${existingCategoryTitles || '- None yet'}
+
+Verified Amazon products you may reference (NEVER invent prices or dollar figures; always use exact evergreen links):
+${productContext}
+
+Strict Editorial Requirements:
+1. Title must be specific, authoritative, under 68 characters, and 100% unique to "${item.keyword}".
+2. Content must be 900 to 1,200 words of crisp Markdown using sequential ## and ### headings.
+3. Open with a concrete practical payoff, then a tailored Tools & Materials checklist, then specific engineering math/sizing for "${item.keyword}", exact NEC/IRC/IPC/NFPA or HOA code guidance relevant to this specific topic, step-by-step installation instructions, and 3 topic-specific troubleshooting mistakes.
+4. NEVER include static dollar prices (Amazon Associates policy). Format product links as [Check Current Price on Amazon](https://www.amazon.com/dp/{ASIN}?tag=${activeTag}).
+5. Return ONLY valid JSON matching this exact schema:
+{
+  "title": "Unique headline under 68 chars",
+  "subtitle": "One crisp technical deck sentence explaining what the reader will calculate or build.",
+  "metaDescription": "140-155 char SEO meta description specific to ${item.keyword}.",
+  "summary": "2-sentence executive summary tailored to suburban homeowners.",
+  "imageCaption": "Specific residential installation caption for this exact topic.",
+  "affiliateProducts": [
+    {
+      "asin": "Use one of the verified ASINs above",
+      "name": "Exact product name",
+      "badge": "Short 2-3 word badge",
+      "rating": 4.8,
+      "specs": ["Topic-relevant spec 1", "Spec 2", "Spec 3"],
+      "pros": ["Specific suburban pro 1", "Pro 2"],
+      "cons": ["Honest limitation 1"]
+    }
+  ],
+  "faq": [
+    { "question": "Specific question about ${item.keyword}?", "answer": "Direct 2-sentence practical answer." },
+    { "question": "Second specific technical or code question about ${item.keyword}?", "answer": "Direct 2-sentence practical answer." },
+    { "question": "Third specific maintenance or sizing question about ${item.keyword}?", "answer": "Direct 2-sentence practical answer." }
+  ],
+  "contentMarkdown": "Full 900-1200 word original Markdown article here."
+}`;
+
+      aiParsed = await callGeminiJson(prompt);
+    } catch (aiErr: any) {
+      console.warn(`[Auto-Writer] Gemini generation fallback for "${item.keyword}":`, aiErr?.message || aiErr);
+    }
+  }
+
+  const finalTitle = (aiParsed?.title && typeof aiParsed.title === 'string' && aiParsed.title.trim().length > 12)
+    ? aiParsed.title.trim()
+    : fallbackTitle;
+
+  const finalProducts = (Array.isArray(aiParsed?.affiliateProducts) && aiParsed.affiliateProducts.length > 0)
+    ? aiParsed.affiliateProducts.map((p: any) => {
+        const cleanAsin = String(p.asin || recommendedProducts[0]?.asin || 'B09MVJP7MV').trim();
+        return {
+          asin: cleanAsin,
+          name: p.name || recommendedProducts[0]?.name || 'Verified Residential Backup Hardware',
+          badge: p.badge || 'Top Field Pick',
+          rating: Number(p.rating) || 4.8,
+          specs: Array.isArray(p.specs) && p.specs.length > 0 ? p.specs : ['Residential code-aware design', 'Suburban footprint'],
+          pros: Array.isArray(p.pros) && p.pros.length > 0 ? p.pros : ['Reliable off-grid performance'],
+          cons: Array.isArray(p.cons) && p.cons.length > 0 ? p.cons : ['Verify local setback and sizing specs'],
+          amazonLink: `https://www.amazon.com/dp/${cleanAsin}?tag=${activeTag}`
+        };
+      })
+    : recommendedProducts;
+
+  const finalMarkdown = (aiParsed?.contentMarkdown && typeof aiParsed.contentMarkdown === 'string' && aiParsed.contentMarkdown.trim().length > 350)
+    ? aiParsed.contentMarkdown.trim()
+    : buildCategoryFallbackMarkdown(item.keyword, finalTitle, category, finalProducts, activeTag);
+
+  const finalFaq = (Array.isArray(aiParsed?.faq) && aiParsed.faq.length >= 2)
+    ? aiParsed.faq
+    : [
+        {
+          question: `Does ${item.keyword} require a municipal permit in suburban neighborhoods?`,
+          answer: `Standalone and plug-and-play configurations typically avoid building permits, while permanent electrical subpanel ties, flues, or potable plumbing tie-ins require standard inspection under local NEC/IRC/IPC rules.`
+        },
+        {
+          question: `How do I keep ${item.keyword} compliant with HOA appearance and noise rules?`,
+          answer: `Place exterior assemblies behind a 6-foot privacy fence, match adjacent siding finishes, and isolate vibrating motors or pumps on neoprene pads so sound stays under 35 dBA at the property line.`
+        }
+      ];
 
   const newArt = {
-    id: `art-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+    id: `art-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     slug,
-    title: generatedTitle,
-    subtitle: `Code-aware residential blueprints, noise ratings (<35dB), sizing calculations, and tested backup hardware.`,
-    category: item.category || "Urban & Fringe",
+    title: finalTitle,
+    subtitle: aiParsed?.subtitle || `Code-aware residential specs, sizing math, and tested hardware for ${item.keyword}.`,
+    category,
     publishedAt: today,
     updatedAt: today,
     createdAt: new Date().toISOString(),
@@ -1875,104 +2482,17 @@ function publishArticleForKeyword(item: any) {
       role: "Founder & Lead Editor",
       avatar: "/avatars/roger-sikes.svg"
     },
-    readingTime: "12 min read",
+    readingTime: "8 min read",
     primaryKeyword: item.keyword,
     searchIntent: item.intent || "commercial",
     featuredImage: distinctImage,
-    imageCaption: `Residential ${item.category || 'off-grid'} installation diagram and field setup for ${generatedTitle}.`,
-    metaDescription: `Comprehensive field guide to ${item.keyword} for suburban and fringe dwellers. Verified codes, silent operation, and tested equipment.`,
-    summary: `Detailed testing and legal review for ${item.keyword}. Discover how to deploy this off-grid capability within tight residential lot limits without neighbor friction.`,
-    affiliateProducts: item.recommendedProducts && item.recommendedProducts.length > 0 ? item.recommendedProducts.map((p: any) => ({
-      asin: p.asin,
-      name: p.name,
-      badge: "Top Field Pick",
-      rating: p.rating || 4.8,
-      specs: ["Suburban noise compliance (<35dB)", "Compact footprint", "UL safety certified"],
-      pros: ["Neighbor-friendly stealth", "High efficiency off-grid duty cycle"],
-      cons: ["Requires initial setup investment"],
-      amazonLink: `https://www.amazon.com/dp/${p.asin}?tag=${AUTOMATION_CONFIG.amazonTag}`
-    })) : [
-      {
-        asin: "B09MVJP7MV",
-        name: "EcoFlow DELTA Pro 3600Wh LFP Station",
-        badge: "Editor's Choice",
-        rating: 4.8,
-        specs: ["3600W AC Pure Sine Output", "Expandable up to 25kWh", "6500 Cycle Life to 50%"],
-        pros: ["Handles 240V split-phase loads", "Ultra-durable LFP chemistry"],
-        cons: ["Heavy weight"],
-        amazonLink: `https://www.amazon.com/dp/B09MVJP7MV?tag=${AUTOMATION_CONFIG.amazonTag}`
-      }
-    ],
-    internalLinks: [
-      { anchor: "Can you legally disconnect from the grid in the suburbs?", slug: "can-you-legally-disconnect-from-the-grid-in-the-suburbs" },
-      { anchor: "Stealth Rainwater Harvesting: HOA-Compliant 500-Gal Hidden Cisterns", slug: "stealth-rainwater-harvesting-suburban-backyard-hoa" },
-      { anchor: "Best Quiet Solar Generators for Suburban Power Outages", slug: "best-quiet-solar-generator-for-suburban-power-outage" }
-    ],
-    faq: [
-      {
-        question: `How does this setup comply with local suburban zoning regulations?`,
-        answer: `All components are closed-loop, non-structural, or engineered to NEC 702 standby requirements, preventing utility back-feeding and health code violations.`
-      },
-      {
-        question: `What is the expected maintenance schedule in high-density residential lots?`,
-        answer: `Semi-annual inspection of electrical connections, seals, and filter media maintains 99.8% operational uptime with zero neighbor friction.`
-      }
-    ],
-    contentMarkdown: `## Practical Payoff: What You'll Be Able to Do
-By the time you finish this guide, you will have a working, reliable setup for **${item.keyword}** operating right on your property. You'll know how to run critical circuits during blackouts, collect and sanitize clean reserves, and maintain family independence—all while keeping your installation stealthy enough that your Homeowners Association (HOA) never has a reason to send a letter.
-
-Achieving real independence in a standard neighborhood isn't about living like a pioneer; it's about treating home infrastructure like an experienced craftsperson.
-
----
-
-## Required Tools & Materials Checklist
-Before you drill into your foundation, verify this first: ensure you have all essential hardware on hand to avoid half-finished installations:
-
-* **Core Equipment:** [Check Current Price on Amazon](https://www.amazon.com/dp/B09MVJP7MV?tag=${AUTOMATION_CONFIG.amazonTag}) (or dedicated transfer-ready unit)
-* **Electrical Safety:** Digital clamp multimeter, 10 AWG marine copper wire, and an approved UL transfer switch
-* **Plumbing Essentials (if water-related):** NSF-certified PEX-A pipe, brass quarter-turn ball valves, and a dual-check backflow preventer
-* **Stealth & Protection:** 20-mesh stainless steel insect screens, silicone freeze tape, and vibration-absorbing rubber mounting pads
-
----
-
-## Step-by-Step Installation Instructions
-
-### Step 1: Demystifying the Capacity Numbers
-Here’s what usually catches people off guard: treating amp-hours and watt-hours as the same metric.
-* Think of **voltage** as water pressure in a garden hose.
-* Think of **amperage** as the thickness of the stream.
-* **Watt-hours** represent the total gallons in your bucket.
-
-When calculating your demand for ${item.keyword}, remember that inductive motors (like refrigerators or deep well pumps) require an inrush surge 3x to 5x higher than their rated continuous run wattage. Always verify your inverter or supply can handle that brief startup spike.
-
-### Step 2: Safe Municipal & Electrical Isolation
-> **Safety First:** Never connect an alternate power source to your house wiring without a physical mechanical interlock or an **NEC 702 manual transfer switch**. Back-feeding the municipal grid creates lethal conditions for line crews repairing outages down your street.
-
-1. Install your subpanel or equipment enclosure in a climate-controlled space (utility closet, insulated garage wall, or dry basement).
-2. For water lines, always install an atmospheric vacuum breaker to guarantee municipal water supplies cannot be cross-contaminated by secondary systems.
-3. Keep all high-voltage connections in approved junction boxes with proper strain relief.
-
-### Step 3: Soundproofing & Neighbor-Friendly Camouflage
-* Keep equipment below your 6-foot fence line to stay clear of HOA architectural review oversight.
-* Set vibrating machinery on recycled rubber pads to eliminate wall-framing resonance.
-
----
-
-## Troubleshooting & Common Mistakes to Avoid
-
-1. **Undersizing DC Wire Runs:** Long wire runs with undersized copper cause severe voltage drop and excess heat. Keep wire runs short and step up gauge size if exceeding 10 feet.
-2. **Forgetting Winter Freeze Protection:** Water traps and ball valves crack during sudden sub-freezing nights. Wrap exposed exterior pipes with closed-cell insulation before the first frost.
-3. **Skipping Quarterly Functional Drills:** Test your transfer sequence and battery reserve under real load every 90 days.
-
----
-
-## Frequently Asked Questions
-
-### Can my HOA stop me from installing this?
-HOA architectural committees generally have authority only over visible exterior elements and nuisance noise (>40 dBA). Below-fence, quiet, closed-loop setups comply with deed restrictions.
-
-### Do I need to pull city permits?
-Portable, plug-and-play components and standalone closed-loop systems rarely require building permits. Permanent subpanel interlocks should be wired or inspected by a licensed electrician to verify code compliance.`
+    imageCaption: aiParsed?.imageCaption || `Residential ${category} layout and field setup for ${finalTitle}.`,
+    metaDescription: aiParsed?.metaDescription || `Practical suburban field guide to ${item.keyword}. Sizing calculations, HOA & building code rules, and verified residential gear.`,
+    summary: aiParsed?.summary || `Field-tested blueprint and residential code breakdown for ${item.keyword}, engineered for standard suburban lots without neighbor friction.`,
+    affiliateProducts: finalProducts,
+    internalLinks,
+    faq: finalFaq,
+    contentMarkdown: finalMarkdown
   };
 
   sanitizeArticleProducts(newArt);
@@ -1981,16 +2501,16 @@ Portable, plug-and-play components and standalone closed-loop systems rarely req
 
   ARTICLES_STORE.unshift(newArt);
   saveVaultToDisk();
-  syncArticleToFirestore(newArt);
+  await syncArticleToFirestore(newArt);
   recordArticlePublished(newArt.id);
   AUTOMATION_LOGS.unshift({
-    id: `log-${Date.now()}`,
+    id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     timestamp: new Date().toISOString(),
     type: "AUTO_WRITE",
-    message: `Autonomous Writer: Published "${newArt.title}" targeting keyword "${item.keyword}".`
+    message: `Autonomous Writer: Published unique ${aiParsed ? 'AI-authored' : 'template'} guide "${newArt.title}" (${category}) targeting "${item.keyword}".`
   });
 
-  return newArt;
+  return { article: newArt, created: true };
 }
 
 // DataForSEO Live Connection & Keyword Engine
@@ -2231,8 +2751,11 @@ async function pullLiveKeywordsFromDataForSeo(seeds: string[] = ["rainwater harv
       const kw = item.keyword.trim();
       const kwLower = kw.toLowerCase();
 
-      // Check if already in database
-      if (DATAFORSEO_DATABASE.some(existing => existing.keyword.toLowerCase() === kwLower)) continue;
+      // Check if already in database or covered by an existing published article
+      if (
+        DATAFORSEO_DATABASE.some(existing => existing.keyword.toLowerCase() === kwLower || isTopicOverlap(existing.keyword, kw)) ||
+        isKeywordAlreadyCovered(kw)
+      ) continue;
 
       let category = "Urban & Fringe";
       if (/solar|battery|inverter|generator|power|lifepo4|watt|transfer switch/i.test(kwLower)) {
@@ -2245,8 +2768,6 @@ async function pullLiveKeywordsFromDataForSeo(seeds: string[] = ["rainwater harv
         category = "Sanitation";
       } else if (/code|permit|hoa|legal|disconnect|zoning|nec/i.test(kwLower)) {
         category = "Legal & Codes";
-      } else if (/cellar|garden|canning|storage|pantry|homestead/i.test(kwLower)) {
-        category = "Food & Homestead";
       }
 
       const vol = item.search_volume || 1500;
@@ -2289,7 +2810,7 @@ async function pullLiveKeywordsFromDataForSeo(seeds: string[] = ["rainwater harv
   }
 }
 
-// Autonomous Keyword Replenishment Engine (Ensures infinite query pool for 20/day publishing)
+// Autonomous Keyword Replenishment Engine (36 distinct, non-overlapping suburban off-grid topics)
 async function replenishKeywordQueue() {
   // 1. Try pulling live keywords from DataForSEO Google Ads API ONLY if account has credits
   const login = process.env.DATAFORSEO_LOGIN || DATAFORSEO_CONFIG.login;
@@ -2301,54 +2822,86 @@ async function replenishKeywordQueue() {
     }
   }
 
-  // 2. Fallback to local keyword matrix if DataForSEO API call is offline
-  const seedTopics = [
-    { core: "soundproofing portable generator", cat: "Solar & Power", eq: [{ asin: "B09MVJP7MV", name: "EcoFlow DELTA Pro 3600Wh LFP Station", rating: 4.8 }] },
-    { core: "240v well pump off grid power", cat: "Water Systems", eq: [{ asin: "B09MVJP7MV", name: "EcoFlow DELTA Pro 3600Wh LFP Station", rating: 4.8 }, { asin: "B002XM5G70", name: "SHURflo 4008 12V 3.0 GPM Pump", rating: 4.8 }] },
-    { core: "suburban root cellar crawl space", cat: "Food & Homestead", eq: [{ asin: "1612432735", name: "Preppers Long-Term Survival Guide", rating: 4.9 }] },
-    { core: "nec 702 manual transfer switch installation", cat: "Legal & Codes", eq: [{ asin: "B09MVJP7MV", name: "EcoFlow DELTA Pro 3600Wh LFP Station", rating: 4.8 }] },
-    { core: "first flush rainwater diverter calculation", cat: "Water Systems", eq: [{ asin: "B09BC836BC", name: "Waterdrop King Tank 2.25 Gal Stainless Purifier", rating: 4.8 }] },
-    { core: "lifepo4 vs lto battery garage storage", cat: "Solar & Power", eq: [{ asin: "B09V2BXYLK", name: "LiTime 48V 100Ah Server Rack LiFePO4 Battery", rating: 4.8 }] },
-    { core: "direct vent pellet stove clearance vinyl siding", cat: "Heating & Stoves", eq: [{ asin: "B00FQR70VY", name: "Castle Serenity Wood Pellet Stove", rating: 4.6 }] },
-    { core: "suburban greywater filtration fruit trees", cat: "Water Systems", eq: [{ asin: "B002XM5G70", name: "SHURflo 4008 12V 3.0 GPM Pump", rating: 4.8 }] },
-    { core: "indoor emergency heater no electricity odorless", cat: "Heating & Stoves", eq: [{ asin: "B07Q82MG8S", name: "Mr. Heater Big Buddy Indoor Propane Heater", rating: 4.8 }] },
-    { core: "hide 1000 gallon rainwater tank privacy fence", cat: "Water Systems", eq: [{ asin: "B003LCSW9K", name: "Good Ideas Rain Wizard 50-Gal Rain Barrel", rating: 4.7 }] },
-    { core: "diy off grid 12v water pressure tank system", cat: "Water Systems", eq: [{ asin: "B002XM5G70", name: "SHURflo 4008 12V 3.0 GPM Pump", rating: 4.8 }] },
-    { core: "venting composting toilet plumbing stack", cat: "Sanitation", eq: [{ asin: "B009Z7EKIC", name: "Nature's Head Self-Contained Composting Toilet", rating: 4.4 }] },
-    { core: "portable wood stove patio emergency cooking", cat: "Heating & Stoves", eq: [{ asin: "B0155324VO", name: "Guide Gear Cabin Wood Stove", rating: 4.5 }] },
-    { core: "emp protection solar charge controller garage", cat: "Solar & Power", eq: [{ asin: "B09V2BXYLK", name: "LiTime 48V 100Ah Server Rack Battery", rating: 4.8 }] },
-    { core: "suburban solar panel snow removal steep roof", cat: "Solar & Power", eq: [{ asin: "B09MVJP7MV", name: "EcoFlow DELTA Pro 3600Wh LFP Station", rating: 4.8 }] }
-  ];
+  // 2. Curated pool of 36 genuinely distinct suburban off-grid topics across all 6 canonical categories
+  //    (NEVER multiplies one topic by 5 boilerplate modifiers!)
+  const distinctTopics: Array<{
+    keyword: string;
+    cat: string;
+    intent: 'commercial' | 'informational';
+    volume: number;
+    cpc: number;
+    difficulty: number;
+    eq: Array<{ asin: string; name: string; rating: number }>;
+  }> = [
+    // Solar & Power (6)
+    { keyword: "dual fuel inverter generator natural gas conversion", cat: "Solar & Power", intent: "commercial", volume: 11200, cpc: 3.45, difficulty: 26, eq: [{ asin: "B09MVJP7MV", name: "EcoFlow DELTA Pro 3600Wh LFP Station", rating: 4.8 }, { asin: "B000BQT47S", name: "Reliance Controls PB30 Outdoor NEMA 3R 30A Power Inlet Box", rating: 4.8 }] },
+    { keyword: "critical loads subpanel sizing for blackout backup", cat: "Solar & Power", intent: "informational", volume: 9800, cpc: 3.10, difficulty: 24, eq: [{ asin: "B000BQN4T2", name: "Reliance Controls 31410CRK Pro/Tran 10-Circuit 30A Transfer Switch Kit", rating: 4.8 }, { asin: "B000BQT47S", name: "Reliance Controls PB30 Outdoor NEMA 3R 30A Power Inlet Box", rating: 4.8 }] },
+    { keyword: "solar pergola array design for shaded suburban yards", cat: "Solar & Power", intent: "commercial", volume: 8400, cpc: 3.60, difficulty: 22, eq: [{ asin: "B0DP4LTRMG", name: "ECO-WORTHY 48V 100Ah Server Rack LiFePO4 Battery (5.12kWh 3U Rackmount)", rating: 4.7 }, { asin: "B09MVJP7MV", name: "EcoFlow DELTA Pro 3600Wh LFP Station", rating: 4.8 }] },
+    { keyword: "grounding detached shed solar array nec 250 rules", cat: "Solar & Power", intent: "informational", volume: 6700, cpc: 2.35, difficulty: 19, eq: [{ asin: "B0DP4LTRMG", name: "ECO-WORTHY 48V 100Ah Server Rack LiFePO4 Battery (5.12kWh 3U Rackmount)", rating: 4.7 }, { asin: "B000BQT47S", name: "Reliance Controls PB30 Outdoor NEMA 3R 30A Power Inlet Box", rating: 4.8 }] },
+    { keyword: "keeping chest freezer running during multi day power outage", cat: "Solar & Power", intent: "commercial", volume: 13500, cpc: 2.95, difficulty: 25, eq: [{ asin: "B09MVJP7MV", name: "EcoFlow DELTA Pro 3600Wh LFP Station", rating: 4.8 }, { asin: "B004QJVU78", name: "AcuRite 00986M Wireless Fridge & Freezer Thermometer with Alarm", rating: 4.6 }] },
+    { keyword: "soft starter installation for central ac on backup power", cat: "Solar & Power", intent: "commercial", volume: 10900, cpc: 3.85, difficulty: 27, eq: [{ asin: "B09MVJP7MV", name: "EcoFlow DELTA Pro 3600Wh LFP Station", rating: 4.8 }, { asin: "B000BQN4T2", name: "Reliance Controls 31410CRK Pro/Tran 10-Circuit 30A Transfer Switch Kit", rating: 4.8 }] },
 
-  const modifiers = [
-    "for suburban homes",
-    "hoa compliance guide",
-    "quiet residential setup",
-    "sizing and wiring guide",
-    "winter freeze protection"
+    // Water Systems (6)
+    { keyword: "uv light water sterilizer sizing for cistern drinking water", cat: "Water Systems", intent: "commercial", volume: 7800, cpc: 3.20, difficulty: 23, eq: [{ asin: "B09BC836BC", name: "Waterdrop King Tank 2.25 Gal Stainless Steel Gravity Purifier", rating: 4.8 }, { asin: "B002XM5G70", name: "SHURflo 4008 12V 3.0 GPM Pump", rating: 4.8 }] },
+    { keyword: "emergency bathtub water bladder vs gravity storage tanks", cat: "Water Systems", intent: "commercial", volume: 9100, cpc: 2.65, difficulty: 21, eq: [{ asin: "B09BC836BC", name: "Waterdrop King Tank 2.25 Gal Stainless Steel Gravity Purifier", rating: 4.8 }, { asin: "B003LCSW9K", name: "Good Ideas Rain Wizard 50-Gal Rain Barrel (Faux Oak with Brass Spigot)", rating: 4.7 }] },
+    { keyword: "preventing mosquito breeding in rainwater barrels", cat: "Water Systems", intent: "informational", volume: 8900, cpc: 2.15, difficulty: 18, eq: [{ asin: "B003LCSW9K", name: "Good Ideas Rain Wizard 50-Gal Rain Barrel (Faux Oak with Brass Spigot)", rating: 4.7 }, { asin: "B09BC836BC", name: "Waterdrop King Tank 2.25 Gal Stainless Steel Gravity Purifier", rating: 4.8 }] },
+    { keyword: "gravity fed attic water reserve tank for power outages", cat: "Water Systems", intent: "informational", volume: 6200, cpc: 2.80, difficulty: 20, eq: [{ asin: "B001AH3G30", name: "WaterWorker HT-32B Vertical Pre-Charged Well Pressure Tank (32-Gallon)", rating: 4.7 }, { asin: "B002XM5G70", name: "SHURflo 4008 12V 3.0 GPM Pump", rating: 4.8 }] },
+    { keyword: "manual hand pump backup for deep residential wells", cat: "Water Systems", intent: "commercial", volume: 7400, cpc: 3.40, difficulty: 25, eq: [{ asin: "B00NTT2JQM", name: "Hallmark Industries MA0414X-7A Deep Well Submersible Pump (1 HP, 230V, 33 GPM)", rating: 4.6 }, { asin: "B01M3VYDYI", name: "Square D by Schneider Electric Pumptrol 40-60 PSI Well Pump Pressure Switch", rating: 4.8 }] },
+    { keyword: "activated carbon prefiltration for roof shingle rainwater runoff", cat: "Water Systems", intent: "informational", volume: 5900, cpc: 2.75, difficulty: 19, eq: [{ asin: "B09BC836BC", name: "Waterdrop King Tank 2.25 Gal Stainless Steel Gravity Purifier", rating: 4.8 }, { asin: "B003LCSW9K", name: "Good Ideas Rain Wizard 50-Gal Rain Barrel (Faux Oak with Brass Spigot)", rating: 4.7 }] },
+
+    // Heating & Stoves (6)
+    { keyword: "hydronic wood stove coil domestic hot water integration", cat: "Heating & Stoves", intent: "informational", volume: 6400, cpc: 2.90, difficulty: 22, eq: [{ asin: "B088LJQWTC", name: "Ashley Hearth AW1120E-P EPA Certified Pedestal Wood Burning Stove", rating: 4.7 }, { asin: "B002YGKGSO", name: "Rutland Grapho-Glas Wood Stove Gasket Kit with E-Z Spread Cement", rating: 4.7 }] },
+    { keyword: "carbon monoxide detector placement for backup propane heating", cat: "Heating & Stoves", intent: "informational", volume: 12100, cpc: 2.55, difficulty: 24, eq: [{ asin: "B07Q82MG8S", name: "Mr. Heater Big Buddy Indoor Propane Heater", rating: 4.8 }, { asin: "B01H1R0K68", name: "ThermoPro TP50 Digital Hygrometer & Room Thermometer", rating: 4.7 }] },
+    { keyword: "seasoned hardwood firewood stacking airflow on narrow lots", cat: "Heating & Stoves", intent: "informational", volume: 8200, cpc: 2.10, difficulty: 18, eq: [{ asin: "B088LJQWTC", name: "Ashley Hearth AW1120E-P EPA Certified Pedestal Wood Burning Stove", rating: 4.7 }, { asin: "B01H1R0K68", name: "ThermoPro TP50 Digital Hygrometer & Room Thermometer", rating: 4.7 }] },
+    { keyword: "rocket mass heater thermal bench design for insulated garages", cat: "Heating & Stoves", intent: "informational", volume: 7100, cpc: 2.45, difficulty: 21, eq: [{ asin: "B0155324VO", name: "Guide Gear Cabin Wood Stove", rating: 4.5 }, { asin: "B002YGKGSO", name: "Rutland Grapho-Glas Wood Stove Gasket Kit with E-Z Spread Cement", rating: 4.7 }] },
+    { keyword: "battery backup sizing for gas furnace blower motor outage", cat: "Heating & Stoves", intent: "commercial", volume: 14600, cpc: 3.70, difficulty: 28, eq: [{ asin: "B09MVJP7MV", name: "EcoFlow DELTA Pro 3600Wh LFP Station", rating: 4.8 }, { asin: "B000BQN4T2", name: "Reliance Controls 31410CRK Pro/Tran 10-Circuit 30A Transfer Switch Kit", rating: 4.8 }] },
+    { keyword: "chimney creosote inspection schedule for intermittent wood stoves", cat: "Heating & Stoves", intent: "informational", volume: 7600, cpc: 2.30, difficulty: 20, eq: [{ asin: "B002YGKGSO", name: "Rutland Grapho-Glas Wood Stove Gasket Kit with E-Z Spread Cement", rating: 4.7 }, { asin: "B088LJQWTC", name: "Ashley Hearth AW1120E-P EPA Certified Pedestal Wood Burning Stove", rating: 4.7 }] },
+
+    // Sanitation (6)
+    { keyword: "laundry to landscape branched drain greywater valve setup", cat: "Sanitation", intent: "informational", volume: 6900, cpc: 2.40, difficulty: 19, eq: [{ asin: "B002XM5G70", name: "SHURflo 4008 12V 3.0 GPM Pump", rating: 4.8 }, { asin: "B003LCSW9K", name: "Good Ideas Rain Wizard 50-Gal Rain Barrel (Faux Oak with Brass Spigot)", rating: 4.7 }] },
+    { keyword: "emergency two bucket sanitation system odor control indoors", cat: "Sanitation", intent: "commercial", volume: 9500, cpc: 2.85, difficulty: 22, eq: [{ asin: "B0BJQDG9J9", name: "CompoCloset Cuddy Self-Contained Urine-Diverting Composting Toilet", rating: 4.3 }, { asin: "B009Z7EKIC", name: "Nature's Head Self-Contained Composting Toilet with Close Quarters Spider Handle", rating: 4.4 }] },
+    { keyword: "solar powered 12v exhaust fan sizing for waterless toilets", cat: "Sanitation", intent: "commercial", volume: 5800, cpc: 2.95, difficulty: 18, eq: [{ asin: "B009OWRMZ6", name: "AC Infinity AXIAL 1238 Muffin Cooling Fan 110 CFM 120V", rating: 4.7 }, { asin: "B009Z7EKIC", name: "Nature's Head Self-Contained Composting Toilet with Close Quarters Spider Handle", rating: 4.4 }] },
+    { keyword: "biochar and peat moss bulking blends for composting toilets", cat: "Sanitation", intent: "informational", volume: 5200, cpc: 2.25, difficulty: 17, eq: [{ asin: "B009Z7EKIC", name: "Nature's Head Self-Contained Composting Toilet with Close Quarters Spider Handle", rating: 4.4 }, { asin: "B0BJQDG9J9", name: "CompoCloset Cuddy Self-Contained Urine-Diverting Composting Toilet", rating: 4.3 }] },
+    { keyword: "reed bed greywater polishing trench for small lots", cat: "Sanitation", intent: "informational", volume: 4900, cpc: 2.10, difficulty: 16, eq: [{ asin: "B002XM5G70", name: "SHURflo 4008 12V 3.0 GPM Pump", rating: 4.8 }, { asin: "B003LCSW9K", name: "Good Ideas Rain Wizard 50-Gal Rain Barrel (Faux Oak with Brass Spigot)", rating: 4.7 }] },
+    { keyword: "freeze proofing composting toilet liquid diversion lines", cat: "Sanitation", intent: "informational", volume: 4600, cpc: 2.35, difficulty: 17, eq: [{ asin: "B009Z7EKIC", name: "Nature's Head Self-Contained Composting Toilet with Close Quarters Spider Handle", rating: 4.4 }, { asin: "B01H1R0K68", name: "ThermoPro TP50 Digital Hygrometer & Room Thermometer", rating: 4.7 }] },
+
+    // Urban & Fringe (6)
+    { keyword: "passive solar cold frame greenhouse against south garage wall", cat: "Urban & Fringe", intent: "informational", volume: 8600, cpc: 2.60, difficulty: 21, eq: [{ asin: "B01H1R0K68", name: "ThermoPro TP50 Digital Hygrometer & Room Thermometer", rating: 4.7 }, { asin: "B003LCSW9K", name: "Good Ideas Rain Wizard 50-Gal Rain Barrel (Faux Oak with Brass Spigot)", rating: 4.7 }] },
+    { keyword: "induction cooktop wattage test on portable lithium battery", cat: "Urban & Fringe", intent: "commercial", volume: 10400, cpc: 3.30, difficulty: 24, eq: [{ asin: "B09MVJP7MV", name: "EcoFlow DELTA Pro 3600Wh LFP Station", rating: 4.8 }, { asin: "B0DP4LTRMG", name: "ECO-WORTHY 48V 100Ah Server Rack LiFePO4 Battery (5.12kWh 3U Rackmount)", rating: 4.7 }] },
+    { keyword: "stealth front yard edible landscaping past hoa review", cat: "Urban & Fringe", intent: "informational", volume: 9300, cpc: 2.20, difficulty: 20, eq: [{ asin: "B003LCSW9K", name: "Good Ideas Rain Wizard 50-Gal Rain Barrel (Faux Oak with Brass Spigot)", rating: 4.7 }, { asin: "B01H1R0K68", name: "ThermoPro TP50 Digital Hygrometer & Room Thermometer", rating: 4.7 }] },
+    { keyword: "dehydrating and mylar vacuum sealing garden harvest surplus", cat: "Urban & Fringe", intent: "commercial", volume: 8800, cpc: 2.75, difficulty: 23, eq: [{ asin: "B01H1R0K68", name: "ThermoPro TP50 Digital Hygrometer & Room Thermometer", rating: 4.7 }, { asin: "B004QJVU78", name: "AcuRite 00986M Wireless Fridge & Freezer Thermometer with Alarm", rating: 4.6 }] },
+    { keyword: "insulated thermal window shutters for blackout winter heat retention", cat: "Urban & Fringe", intent: "informational", volume: 7500, cpc: 2.50, difficulty: 19, eq: [{ asin: "B01H1R0K68", name: "ThermoPro TP50 Digital Hygrometer & Room Thermometer", rating: 4.7 }, { asin: "B07Q82MG8S", name: "Mr. Heater Big Buddy Indoor Propane Heater", rating: 4.8 }] },
+    { keyword: "off grid garage workshop tool circuits on 48v inverter", cat: "Urban & Fringe", intent: "commercial", volume: 6800, cpc: 3.15, difficulty: 22, eq: [{ asin: "B0DP4LTRMG", name: "ECO-WORTHY 48V 100Ah Server Rack LiFePO4 Battery (5.12kWh 3U Rackmount)", rating: 4.7 }, { asin: "B000BQN4T2", name: "Reliance Controls 31410CRK Pro/Tran 10-Circuit 30A Transfer Switch Kit", rating: 4.8 }] },
+
+    // Legal & Codes (6)
+    { keyword: "state solar access laws that override hoa panel restrictions", cat: "Legal & Codes", intent: "informational", volume: 11800, cpc: 3.55, difficulty: 27, eq: [{ asin: "B0DP4LTRMG", name: "ECO-WORTHY 48V 100Ah Server Rack LiFePO4 Battery (5.12kWh 3U Rackmount)", rating: 4.7 }, { asin: "B09MVJP7MV", name: "EcoFlow DELTA Pro 3600Wh LFP Station", rating: 4.8 }] },
+    { keyword: "breaker interlock kit vs transfer switch ul electrical inspection", cat: "Legal & Codes", intent: "commercial", volume: 12900, cpc: 3.40, difficulty: 26, eq: [{ asin: "B000BQN4T2", name: "Reliance Controls 31410CRK Pro/Tran 10-Circuit 30A Transfer Switch Kit", rating: 4.8 }, { asin: "B000BQT47S", name: "Reliance Controls PB30 Outdoor NEMA 3R 30A Power Inlet Box", rating: 4.8 }] },
+    { keyword: "homeowners insurance disclosure rules for wood stove installation", cat: "Legal & Codes", intent: "informational", volume: 10200, cpc: 3.90, difficulty: 25, eq: [{ asin: "B088LJQWTC", name: "Ashley Hearth AW1120E-P EPA Certified Pedestal Wood Burning Stove", rating: 4.7 }, { asin: "B002YGKGSO", name: "Rutland Grapho-Glas Wood Stove Gasket Kit with E-Z Spread Cement", rating: 4.7 }] },
+    { keyword: "residential lithium battery fire setback codes nfpa 855", cat: "Legal & Codes", intent: "informational", volume: 7900, cpc: 3.25, difficulty: 23, eq: [{ asin: "B0DP4LTRMG", name: "ECO-WORTHY 48V 100Ah Server Rack LiFePO4 Battery (5.12kWh 3U Rackmount)", rating: 4.7 }, { asin: "B01H1R0K68", name: "ThermoPro TP50 Digital Hygrometer & Room Thermometer", rating: 4.7 }] },
+    { keyword: "municipal rainwater cistern cross connection backflow rules", cat: "Legal & Codes", intent: "informational", volume: 6300, cpc: 2.70, difficulty: 20, eq: [{ asin: "B003LCSW9K", name: "Good Ideas Rain Wizard 50-Gal Rain Barrel (Faux Oak with Brass Spigot)", rating: 4.7 }, { asin: "B09BC836BC", name: "Waterdrop King Tank 2.25 Gal Stainless Steel Gravity Purifier", rating: 4.8 }] },
+    { keyword: "municipal quiet hours decibel limits for standby generators", cat: "Legal & Codes", intent: "informational", volume: 8500, cpc: 2.85, difficulty: 22, eq: [{ asin: "B07B75PD8B", name: "Siless 2 lb/sqft Mass Loaded Vinyl Acoustic Mat (20 sqft)", rating: 4.6 }, { asin: "B009OWRMZ6", name: "AC Infinity AXIAL 1238 Muffin Cooling Fan 110 CFM 120V", rating: 4.7 }] }
   ];
 
   let addedCount = 0;
-  for (const topic of seedTopics) {
-    for (const mod of modifiers) {
-      const fullKw = `${topic.core} ${mod}`.trim();
-      const exists = DATAFORSEO_DATABASE.some(k => k.keyword.toLowerCase() === fullKw.toLowerCase());
-      if (!exists) {
-        DATAFORSEO_DATABASE.push({
-          keyword: fullKw,
-          searchVolume: Math.floor(Math.random() * 15000) + 3000,
-          cpc: Number((Math.random() * 3 + 1.8).toFixed(2)),
-          difficulty: Math.floor(Math.random() * 25) + 15,
-          intent: Math.random() > 0.4 ? "commercial" : "informational",
-          category: topic.cat,
-          trend: `+${Math.floor(Math.random() * 40) + 15}%`,
-          serpFeatures: ["PAA", "Shopping", "Video"],
-          topCompetitor: "homesteadingtoday.com",
-          monetizationScore: Math.floor(Math.random() * 15) + 85,
-          recommendedProducts: topic.eq
-        });
-        addedCount++;
-      }
+  for (const topic of distinctTopics) {
+    const existsInDb = DATAFORSEO_DATABASE.some(
+      k => k.keyword.toLowerCase() === topic.keyword.toLowerCase() || isTopicOverlap(k.keyword, topic.keyword)
+    );
+    if (!existsInDb && !isKeywordAlreadyCovered(topic.keyword)) {
+      DATAFORSEO_DATABASE.push({
+        keyword: topic.keyword,
+        searchVolume: topic.volume,
+        cpc: topic.cpc,
+        difficulty: topic.difficulty,
+        intent: topic.intent,
+        category: topic.cat,
+        trend: "+34%",
+        serpFeatures: ["PAA", "Shopping", "Video"],
+        topCompetitor: "homesteadingtoday.com",
+        monetizationScore: Math.min(98, Math.round(78 + topic.cpc * 4)),
+        recommendedProducts: topic.eq
+      });
+      addedCount++;
     }
   }
 
@@ -2357,10 +2910,11 @@ async function replenishKeywordQueue() {
       id: `log-${Date.now()}`,
       timestamp: new Date().toISOString(),
       type: "DISCOVERY",
-      message: `Autonomous Ingestion: Replenished keyword pool with ${addedCount} new high-volume suburban search queries.`
+      message: `Autonomous Ingestion: Replenished keyword pool with ${addedCount} genuinely distinct suburban topics across 6 categories.`
     });
-    console.log(`[Auto-Replenish] Ingested ${addedCount} new search queries into DATAFORSEO_DATABASE. Total available: ${DATAFORSEO_DATABASE.length}`);
+    console.log(`[Auto-Replenish] Ingested ${addedCount} unique search queries into DATAFORSEO_DATABASE. Total available: ${DATAFORSEO_DATABASE.length}`);
   }
+  return addedCount;
 }
 
 // Background Autonomous Worker State
@@ -2393,24 +2947,20 @@ function initAutonomousWorker() {
         return;
       }
 
-      // Check unwritten keywords count; if low, replenish automatically
-      const unwrittenCount = DATAFORSEO_DATABASE.filter(k => 
-        !ARTICLES_STORE.some(a => a.primaryKeyword.toLowerCase() === k.keyword.toLowerCase())
-      ).length;
-
-      if (unwrittenCount < 10) {
-        replenishKeywordQueue();
+      // Check distinct unwritten keywords count; if low, replenish automatically
+      let distinctAvailable = selectDistinctUnwrittenKeywords(10);
+      if (distinctAvailable.length < 5) {
+        await replenishKeywordQueue();
+        distinctAvailable = selectDistinctUnwrittenKeywords(10);
       }
 
-      // Find next unwritten keyword from DataForSEO vault
-      const nextKw = DATAFORSEO_DATABASE.find(k => 
-        !ARTICLES_STORE.some(a => a.primaryKeyword.toLowerCase() === k.keyword.toLowerCase())
-      );
-
+      const nextKw = distinctAvailable[0];
       if (nextKw) {
-        console.log(`[Auto-Writer] Writing scheduled article for: "${nextKw.keyword}" (Today: ${todayCount + 1}/${AUTOMATION_CONFIG.targetDailyGoal})...`);
-        publishArticleForKeyword(nextKw);
-        lastAutoWriteTime = new Date().toISOString();
+        console.log(`[Auto-Writer] Writing scheduled unique article for: "${nextKw.keyword}" (Today: ${todayCount + 1}/${AUTOMATION_CONFIG.targetDailyGoal})...`);
+        const result = await publishArticleForKeyword(nextKw);
+        if (result?.created) {
+          lastAutoWriteTime = new Date().toISOString();
+        }
       }
     } catch (workerErr) {
       console.error('[Autonomous Worker Error]', workerErr);
@@ -2418,72 +2968,104 @@ function initAutonomousWorker() {
   }, intervalMs);
 }
 
-// Batch Generation Route for High-Throughput Engine (Up to 20 articles/day)
+// Batch Generation Route for High-Throughput Engine (Guarantees 100% unique topics & cross-category diversity)
 app.post('/api/automation/batch-generate', async (req, res) => {
-  const count = Math.min(Number(req.body.count) || 5, 20);
-  
-  // Find keywords that don't have articles yet
-  const availableKws = DATAFORSEO_DATABASE.filter(k => 
-    !ARTICLES_STORE.some(a => a.primaryKeyword.toLowerCase() === k.keyword.toLowerCase())
-  );
+  try {
+    const count = Math.min(Math.max(Number(req.body.count) || 5, 1), 20);
 
-  const selected = availableKws.slice(0, count);
-  const generatedArticles: any[] = [];
+    // Ensure enough genuinely distinct, uncovered keywords exist
+    let selected = selectDistinctUnwrittenKeywords(count);
+    if (selected.length < count) {
+      await replenishKeywordQueue();
+      selected = selectDistinctUnwrittenKeywords(count);
+    }
 
-  for (const item of selected) {
-    const art = publishArticleForKeyword(item);
-    generatedArticles.push(art);
+    if (selected.length === 0) {
+      return res.json({
+        success: false,
+        publishedCount: 0,
+        articles: [],
+        message: "All topics in the queue already have published guides. Ingest fresh keywords to generate more unique articles.",
+        totalArticles: ARTICLES_STORE.length,
+        todayPublished: getTodayPublishedCount()
+      });
+    }
+
+    const generatedArticles: any[] = [];
+    for (const item of selected) {
+      const result = await publishArticleForKeyword(item);
+      if (result && result.created && result.article) {
+        generatedArticles.push(result.article);
+      }
+    }
+
+    AUTOMATION_LOGS.unshift({
+      id: `log-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      type: "BATCH_RUN",
+      message: `High-Rate Engine: Batch completed. Published ${generatedArticles.length} unique guides across ${new Set(generatedArticles.map(a => a.category)).size} categories.`
+    });
+
+    res.json({
+      success: true,
+      publishedCount: generatedArticles.length,
+      articles: generatedArticles,
+      totalArticles: ARTICLES_STORE.length,
+      todayPublished: getTodayPublishedCount()
+    });
+  } catch (err: any) {
+    console.error('[Batch Generate Error]', err);
+    res.status(500).json({ success: false, error: err?.message || 'Batch generation failed' });
   }
-
-  AUTOMATION_LOGS.unshift({
-    id: `log-${Date.now()}`,
-    timestamp: new Date().toISOString(),
-    type: "BATCH_RUN",
-    message: `High-Rate Engine: Batch completed. Published ${generatedArticles.length} new guides to thesuburbanoutpost.com (Target: 20/day).`
-  });
-
-  res.json({
-    success: true,
-    publishedCount: generatedArticles.length,
-    articles: generatedArticles,
-    totalArticles: ARTICLES_STORE.length,
-    todayPublished: getTodayPublishedCount()
-  });
 });
 
 // Trigger a single autonomous article immediately
-app.post('/api/automation/trigger-single', (req, res) => {
-  const availableKw = DATAFORSEO_DATABASE.find(k => 
-    !ARTICLES_STORE.some(a => a.primaryKeyword.toLowerCase() === k.keyword.toLowerCase())
-  );
+app.post('/api/automation/trigger-single', async (req, res) => {
+  try {
+    let candidates = selectDistinctUnwrittenKeywords(1);
+    if (candidates.length === 0) {
+      await replenishKeywordQueue();
+      candidates = selectDistinctUnwrittenKeywords(1);
+    }
 
-  if (!availableKw) {
-    return res.json({
-      success: false,
-      message: "All keywords in your DataForSEO vault currently have published articles! Ingest new keywords to continue.",
-      totalArticles: ARTICLES_STORE.length
+    const availableKw = candidates[0];
+    if (!availableKw) {
+      return res.json({
+        success: false,
+        message: "All keywords in your vault currently have published articles! Ingest new keywords to continue.",
+        totalArticles: ARTICLES_STORE.length
+      });
+    }
+
+    const result = await publishArticleForKeyword(availableKw);
+    if (!result || !result.created) {
+      return res.json({
+        success: false,
+        message: `Skipped duplicate topic "${availableKw.keyword}". Please try again for the next unique topic.`,
+        totalArticles: ARTICLES_STORE.length
+      });
+    }
+
+    lastAutoWriteTime = new Date().toISOString();
+
+    res.json({
+      success: true,
+      article: result.article,
+      message: `Successfully auto-published unique article "${result.article.title}"!`,
+      totalArticles: ARTICLES_STORE.length,
+      todayPublished: getTodayPublishedCount()
     });
+  } catch (err: any) {
+    console.error('[Trigger Single Error]', err);
+    res.status(500).json({ success: false, error: err?.message || 'Single article generation failed' });
   }
-
-  const newArt = publishArticleForKeyword(availableKw);
-  lastAutoWriteTime = new Date().toISOString();
-
-  res.json({
-    success: true,
-    article: newArt,
-    message: `Successfully auto-published article for "${availableKw.keyword}"!`,
-    totalArticles: ARTICLES_STORE.length,
-    todayPublished: getTodayPublishedCount()
-  });
 });
 
 // Auto-writer status endpoint
 app.get('/api/automation/auto-writer-status', (req, res) => {
   checkAndResetDailyCycle();
   const countdown = getTimeUntilNextMidnight(DAILY_CYCLE.timezone);
-  const unwritten = DATAFORSEO_DATABASE.filter(k => 
-    !ARTICLES_STORE.some(a => a.primaryKeyword.toLowerCase() === k.keyword.toLowerCase())
-  );
+  const unwritten = selectDistinctUnwrittenKeywords(100);
 
   res.json({
     autopilotEnabled: AUTOMATION_CONFIG.autopilotEnabled,
@@ -2634,22 +3216,26 @@ app.post('/api/automation/auto-mine-and-publish', async (req, res) => {
     }
   }
 
-  // 2. Fallback to unwritten database vault if API candidates empty
+  // 2. Fallback to distinct unwritten database vault if API candidates empty
   if (candidates.length === 0) {
-    candidates = DATAFORSEO_DATABASE.filter(k => 
-      !ARTICLES_STORE.some(a => a.primaryKeyword.toLowerCase() === k.keyword.toLowerCase())
-    );
+    candidates = selectDistinctUnwrittenKeywords(numCount);
+  } else {
+    candidates = selectDistinctUnwrittenKeywords(numCount, candidates);
   }
 
-  // 3. If still empty, create candidate for the seed keyword directly if unwritten
-  if (candidates.length === 0 && !ARTICLES_STORE.some(a => a.primaryKeyword.toLowerCase() === seedKeyword.toLowerCase())) {
+  // 3. If still empty, create candidate for the seed keyword directly if uncovered
+  if (candidates.length === 0 && !isKeywordAlreadyCovered(seedKeyword)) {
     candidates.push({
       keyword: seedKeyword,
       searchVolume: 1800,
       cpc: 2.45,
       difficulty: 32,
       intent: "commercial",
-      category
+      category,
+      trend: "+25%",
+      serpFeatures: ["PAA"],
+      topCompetitor: "thesuburbanoutpost.com",
+      monetizationScore: 86
     });
   }
 
@@ -2657,18 +3243,18 @@ app.post('/api/automation/auto-mine-and-publish', async (req, res) => {
   if (selected.length === 0) {
     return res.json({
       success: false,
-      message: "All current keywords in this topic have published guides. Try a different seed keyword.",
+      message: "All current keywords in this topic already have published guides. Try a different seed keyword.",
       totalArticles: ARTICLES_STORE.length
     });
   }
 
   const generatedArticles: any[] = [];
   for (const item of selected) {
-    // Select verified high-resolution thematic image
-    item.featuredImage = getThematicImage(item.category || category, ARTICLES_STORE.length);
-    const art = publishArticleForKeyword(item);
-    await syncArticleToFirestore(art);
-    generatedArticles.push(art);
+    item.featuredImage = getThematicImage(item.category || category, ARTICLES_STORE.length, item.keyword, "", true);
+    const result = await publishArticleForKeyword(item);
+    if (result && result.created && result.article) {
+      generatedArticles.push(result.article);
+    }
   }
 
   saveVaultToDisk();
@@ -3588,16 +4174,7 @@ Return a VALID JSON object (and nothing else, no markdown fences outside the JSO
   "contentMarkdown": "A complete, engaging, conversational tutorial (850-1,200 words) using sequential ## and ### headers (no skipped numbers), adhering to the 5 structure requirements: 1. Practical Payoff, 2. Required Tools & Materials checklist up front, 3. Step-by-step instructions with clear safety notes (AC/DC electrical, backflow plumbing), 4. Troubleshooting / Common Mistakes to Avoid, 5. Plain-English analogies demystifying metrics, with evergreen Amazon links formatted as [Check Current Price on Amazon](https://www.amazon.com/dp/{ASIN}?tag=${activeAmazonTag}) and ZERO static prices."
 }`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json"
-      }
-    });
-
-    const rawText = response.text || '{}';
-    const parsed = JSON.parse(rawText);
+    const parsed = (await callGeminiJson(prompt)) || {};
 
     const newArticle = {
       id: `art-${Date.now()}`,
@@ -3660,7 +4237,7 @@ Return a VALID JSON object (and nothing else, no markdown fences outside the JSO
       message: `Generated AI article: "${newArticle.title}" (Keyword: ${keyword})`
     });
 
-    res.json({ article: newArticle, generatedWith: "Gemini 3.8 Flash" });
+    res.json({ article: newArticle, generatedWith: "Gemini Helium" });
   } catch (err: any) {
     console.error("Gemini generation error:", err);
     res.status(500).json({ error: err.message || "Failed to generate article" });
@@ -3707,15 +4284,7 @@ Return a JSON array of cluster objects:
   }
 ]`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json"
-      }
-    });
-
-    const parsed = JSON.parse(response.text || '[]');
+    const parsed = (await callGeminiJson(prompt)) || [];
     res.json({ clusters: parsed });
   } catch (err: any) {
     console.error("Cluster error:", err);
@@ -4151,12 +4720,7 @@ Return a JSON array of objects:
   { "slug": "slug-here", "newTitle": "Rewritten Unique Title" }
 ]`;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents: prompt,
-        config: { responseMimeType: "application/json" }
-      });
-      const suggestions = JSON.parse(response.text || '[]');
+      const suggestions = (await callGeminiJson(prompt)) || [];
       return res.json({ success: true, mode: 'ai-rewrite', suggestions });
     } catch (err: any) {
       console.warn("AI title rewrite error:", err.message);
@@ -4649,13 +5213,7 @@ Return a JSON object adhering to this schema:
 }
 Include between 4 and 5 progressive stages tracing the flow from primary input to residential delivery.`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: prompt,
-      config: { responseMimeType: 'application/json' }
-    });
-
-    const parsed = JSON.parse(response.text || '{}');
+    const parsed = (await callGeminiJson(prompt)) || {};
     res.json({ success: true, schematic: parsed });
   } catch (err: any) {
     console.warn("Schematic generation fallback triggered:", err.message);
