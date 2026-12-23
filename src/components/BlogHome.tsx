@@ -57,25 +57,47 @@ export const BlogHome: React.FC<BlogHomeProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const streamHeaderRef = useRef<HTMLDivElement>(null);
 
-  // Filter articles based on category and search query
-  const filteredArticles = articles.filter(art => {
-    const matchesCategory = selectedCategory === 'All Dispatches' || art.category === selectedCategory;
-    const matchesSearch = !searchQuery || 
-      art.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      art.subtitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      art.primaryKeyword.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      art.summary.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesSearch;
-  });
+  // Filter, deduplicate by slug, and sort strictly newest-first by publish time (publishedAt -> createdAt -> updatedAt)
+  const getArticleSortTime = (art: Article) => {
+    const pubMs = Date.parse(art.publishedAt || '') || 0;
+    const createdMs = Date.parse(art.createdAt || '') || 0;
+    const updatedMs = Date.parse(art.updatedAt || '') || 0;
+    return { pubMs, tieMs: createdMs || updatedMs };
+  };
+
+  const seenSlugs = new Set<string>();
+  const filteredArticles = articles
+    .filter(art => {
+      if (!art?.slug || seenSlugs.has(art.slug)) return false;
+      const matchesCategory = selectedCategory === 'All Dispatches' || art.category === selectedCategory;
+      const matchesSearch = !searchQuery || 
+        art.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        art.subtitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        art.primaryKeyword.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        art.summary.toLowerCase().includes(searchQuery.toLowerCase());
+      if (matchesCategory && matchesSearch) {
+        seenSlugs.add(art.slug);
+        return true;
+      }
+      return false;
+    })
+    .sort((a, b) => {
+      const ta = getArticleSortTime(a);
+      const tb = getArticleSortTime(b);
+      if (tb.pubMs !== ta.pubMs) return tb.pubMs - ta.pubMs;
+      return tb.tieMs - ta.tieMs;
+    });
 
   // Reset to page 1 whenever category or search filter changes
   useEffect(() => {
     setCurrentPage(1);
   }, [selectedCategory, searchQuery]);
 
-  const heroArticle = filteredArticles[0] || articles[0];
-  // 10 articles per page (not counting the featured flagship article)
-  const availableGridArticles = filteredArticles.slice(1);
+  const heroArticle = filteredArticles[0] || null;
+  // Exclude the featured article from Latest Outpost Dispatches so the grid begins with the immediately preceding post
+  const availableGridArticles = heroArticle
+    ? filteredArticles.filter(art => art.slug !== heroArticle.slug && art.id !== heroArticle.id)
+    : filteredArticles;
   const totalPages = Math.max(1, Math.ceil(availableGridArticles.length / ARTICLES_PER_PAGE));
   const validCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
 

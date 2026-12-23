@@ -1436,12 +1436,47 @@ async function loadRedirectsFromFirestore() {
   }
 }
 
+function getArticleChronoScore(art: any): { pubMs: number; tieMs: number } {
+  const pubMs = Date.parse(String(art?.publishedAt || '')) || 0;
+  const createdMs = Date.parse(String(art?.createdAt || '')) || 0;
+  const updatedMs = Date.parse(String(art?.updatedAt || '')) || 0;
+  return { pubMs, tieMs: createdMs || updatedMs };
+}
+
+function getSortedUniqueArticles(list: any[] = ARTICLES_STORE): any[] {
+  const bySlug = new Map<string, any>();
+  for (const art of list) {
+    if (!art || !art.slug) continue;
+    const existing = bySlug.get(art.slug);
+    if (!existing) {
+      bySlug.set(art.slug, art);
+    } else {
+      const currScore = getArticleChronoScore(art);
+      const prevScore = getArticleChronoScore(existing);
+      if (
+        currScore.pubMs > prevScore.pubMs ||
+        (currScore.pubMs === prevScore.pubMs && currScore.tieMs > prevScore.tieMs)
+      ) {
+        bySlug.set(art.slug, art);
+      }
+    }
+  }
+  return Array.from(bySlug.values()).sort((a, b) => {
+    const sa = getArticleChronoScore(a);
+    const sb = getArticleChronoScore(b);
+    if (sb.pubMs !== sa.pubMs) return sb.pubMs - sa.pubMs;
+    return sb.tieMs - sa.tieMs;
+  });
+}
+
 function pruneRetiredArticlesFromMemory(): number {
   const before = ARTICLES_STORE.length;
-  ARTICLES_STORE = ARTICLES_STORE.filter(a => !a?.slug || !REDIRECTS_STORE[a.slug]);
+  ARTICLES_STORE = getSortedUniqueArticles(
+    ARTICLES_STORE.filter(a => !a?.slug || !REDIRECTS_STORE[a.slug])
+  );
   const removed = before - ARTICLES_STORE.length;
   if (removed > 0) {
-    console.log(`[Vault] Pruned ${removed} retired/redirected duplicate articles from local store.`);
+    console.log(`[Vault] Pruned ${removed} retired/duplicate articles from local store.`);
     saveVaultToDisk();
   }
   return removed;
@@ -2321,17 +2356,33 @@ Portable, plug-and-play or standalone assemblies generally avoid structural perm
 Run a 15-minute load, seal, and sensor inspection every 90 days—and perform a full seasonal transition check before winter freezes and summer peak heat—to guarantee reliable performance when municipal utilities go down.`;
 }
 
+// In-flight topic/slug reservation guard so concurrent batch + autopilot runs never generate the same article twice
+const IN_FLIGHT_SLUGS = new Set<string>();
+const IN_FLIGHT_KEYWORDS = new Set<string>();
+
 // Helper to publish a genuinely unique, AI-authored technical guide from a keyword record
 async function publishArticleForKeyword(item: any): Promise<{ article: any; created: boolean } | null> {
   if (!item || !item.keyword) return null;
 
-  // Hard semantic + slug + redirect dedupe guard: NEVER return an existing article as newly created
-  if (isKeywordAlreadyCovered(item.keyword)) {
-    console.log(`[Auto-Writer] Skipping already-covered topic: "${item.keyword}"`);
+  const kwNorm = String(item.keyword).trim().toLowerCase();
+  const tentativeSlug = buildConciseSlug(item.keyword);
+
+  // Hard semantic + slug + redirect + in-flight dedupe guard: NEVER return an existing or concurrent article
+  if (
+    IN_FLIGHT_KEYWORDS.has(kwNorm) ||
+    IN_FLIGHT_SLUGS.has(tentativeSlug) ||
+    isKeywordAlreadyCovered(item.keyword)
+  ) {
+    console.log(`[Auto-Writer] Skipping already-covered or in-flight topic: "${item.keyword}"`);
     return null;
   }
 
   const slug = ensureUniqueSlug(item.keyword);
+  IN_FLIGHT_KEYWORDS.add(kwNorm);
+  IN_FLIGHT_SLUGS.add(tentativeSlug);
+  IN_FLIGHT_SLUGS.add(slug);
+
+  try {
   const category = item.category || "Urban & Fringe";
   const activeTag = getActiveAmazonTag();
   const today = getLocalTodayDateString();
@@ -2499,7 +2550,10 @@ Strict Editorial Requirements:
   sanitizeArticleAuthor(newArt);
   sanitizeArticleReadingTime(newArt);
 
-  ARTICLES_STORE.unshift(newArt);
+  ARTICLES_STORE = getSortedUniqueArticles([
+    newArt,
+    ...ARTICLES_STORE.filter(a => a.slug !== newArt.slug)
+  ]);
   saveVaultToDisk();
   await syncArticleToFirestore(newArt);
   recordArticlePublished(newArt.id);
@@ -2511,6 +2565,11 @@ Strict Editorial Requirements:
   });
 
   return { article: newArt, created: true };
+  } finally {
+    IN_FLIGHT_KEYWORDS.delete(kwNorm);
+    IN_FLIGHT_SLUGS.delete(tentativeSlug);
+    IN_FLIGHT_SLUGS.delete(slug);
+  }
 }
 
 // DataForSEO Live Connection & Keyword Engine
@@ -3805,15 +3864,16 @@ app.get('/api/analytics/ga4', (req, res) => {
   res.json(GA4_DATA);
 });
 
-// 4. Articles API
+// 4. Articles API (deduplicated & sorted newest-first by publish time)
 app.get('/api/articles', (req, res) => {
-  ARTICLES_STORE.forEach((art) => {
+  const sorted = getSortedUniqueArticles(ARTICLES_STORE);
+  sorted.forEach((art) => {
     sanitizeArticleProducts(art);
     sanitizeArticleReadingTime(art);
   });
   res.json({
-    articles: ARTICLES_STORE,
-    total: ARTICLES_STORE.length
+    articles: sorted,
+    total: sorted.length
   });
 });
 
@@ -5769,8 +5829,11 @@ function renderArticleHtml(art: any): string {
 }
 
 function renderHomepageHtml(): string {
-  const heroArticle = ARTICLES_STORE[0];
-  const restArticles = ARTICLES_STORE.slice(1);
+  const sorted = getSortedUniqueArticles(ARTICLES_STORE);
+  const heroArticle = sorted[0];
+  const restArticles = heroArticle
+    ? sorted.filter(a => a.slug !== heroArticle.slug)
+    : sorted;
 
   const heroHtml = heroArticle
     ? `
@@ -6069,10 +6132,13 @@ function renderCategoryHtml(catSlug: string): { catName: string; canonicalSlug: 
   };
   const catName = slugMap[catSlug.toLowerCase()] || catSlug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   const canonicalSlug = getCanonicalCategorySlug(catName);
-  const matching = ARTICLES_STORE.filter(a => (a.category || '').toLowerCase() === catName.toLowerCase());
-  const displayList = matching.length > 0 ? matching : ARTICLES_STORE.slice(0, 10);
-  const heroArticle = displayList[0] || ARTICLES_STORE[0];
-  const restArticles = displayList.slice(1);
+  const sortedAll = getSortedUniqueArticles(ARTICLES_STORE);
+  const matching = sortedAll.filter(a => (a.category || '').toLowerCase() === catName.toLowerCase());
+  const displayList = matching.length > 0 ? matching : sortedAll.slice(0, 10);
+  const heroArticle = displayList[0] || sortedAll[0];
+  const restArticles = heroArticle
+    ? displayList.filter(a => a.slug !== heroArticle.slug)
+    : displayList;
   const introText = SSR_CATEGORY_INTROS[catName] || `Sizing math, hardware comparisons, and code-aware off-grid guides for ${catName.toLowerCase()} in suburban and urban fringe homes.`;
 
   const heroHtml = heroArticle
@@ -6202,7 +6268,7 @@ function buildHeroImagePreloadTag(rawUrl: string | undefined, sizes: string): st
 
 // Lightweight article feed metadata injected as window.__INITIAL_ARTICLES__ on public reader routes (P0.1)
 function getLightweightInitialArticles() {
-  return ARTICLES_STORE.map((a: any) => ({
+  return getSortedUniqueArticles(ARTICLES_STORE).map((a: any) => ({
     id: a.id,
     slug: a.slug,
     title: a.title,
@@ -6211,6 +6277,7 @@ function getLightweightInitialArticles() {
     category: a.category || 'Urban & Fringe',
     publishedAt: a.publishedAt || '',
     updatedAt: a.updatedAt || a.publishedAt || '',
+    createdAt: a.createdAt || '',
     readingTime: a.readingTime || computeReadingTime(a.contentMarkdown),
     featuredImage: a.featuredImage || '',
     primaryKeyword: a.primaryKeyword || '',
@@ -6495,8 +6562,9 @@ function renderHtmlWithMeta(rawTemplate: string, reqPath: string): string {
         }
       }
     };
-    const homeHeroPreload = ARTICLES_STORE[0]?.featuredImage
-      ? buildHeroImagePreloadTag(ARTICLES_STORE[0].featuredImage, '(max-width: 1024px) 100vw, 720px')
+    const homeHero = getSortedUniqueArticles(ARTICLES_STORE)[0];
+    const homeHeroPreload = homeHero?.featuredImage
+      ? buildHeroImagePreloadTag(homeHero.featuredImage, '(max-width: 1024px) 100vw, 720px')
       : '';
     structuredDataScripts = `${homeHeroPreload}\n    <script type="application/ld+json">\n${safeSerializeJson(schemaWebsite)}\n    </script>`;
   }

@@ -45,6 +45,7 @@ export interface Article {
   category: string;
   publishedAt: string;
   updatedAt: string;
+  createdAt?: string;
   author: {
     name: string;
     role: string;

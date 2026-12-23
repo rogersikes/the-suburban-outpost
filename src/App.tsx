@@ -41,9 +41,21 @@ const AnalyticsModal = React.lazy(() =>
   import('./components/AnalyticsModal').then((m) => ({ default: m.AnalyticsModal }))
 );
 
+function dedupeArticlesBySlug(list: Article[]): Article[] {
+  const seen = new Set<string>();
+  const unique: Article[] = [];
+  for (const item of list) {
+    if (item && item.slug && !seen.has(item.slug)) {
+      seen.add(item.slug);
+      unique.push(item);
+    }
+  }
+  return unique;
+}
+
 function getInitialArticles(preloadedArticle: Article | null): Article[] {
   if (typeof window !== 'undefined' && Array.isArray((window as any).__INITIAL_ARTICLES__)) {
-    const initialList = (window as any).__INITIAL_ARTICLES__ as Article[];
+    const initialList = dedupeArticlesBySlug((window as any).__INITIAL_ARTICLES__ as Article[]);
     if (preloadedArticle && !initialList.some((a) => a.slug === preloadedArticle.slug)) {
       return [preloadedArticle, ...initialList];
     }
@@ -130,7 +142,7 @@ export default function App() {
       if (artRes.ok) {
         const artData = await artRes.json();
         if (Array.isArray(artData.articles) && artData.articles.length > 0) {
-          setArticles(artData.articles);
+          setArticles(dedupeArticlesBySlug(artData.articles));
         }
       }
     } catch (err) {
@@ -175,7 +187,7 @@ export default function App() {
       if (artRes.ok) {
         const artData = await artRes.json();
         if (Array.isArray(artData.articles) && artData.articles.length > 0) {
-          setArticles(artData.articles);
+          setArticles(dedupeArticlesBySlug(artData.articles));
         }
       }
       if (kwRes.ok) {
